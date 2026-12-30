@@ -45,7 +45,32 @@ Deno.serve(async (request: Request) => {
 
   let form: FormData;
   try {
-    form = await request.formData();
+    const reader = request.body?.getReader();
+    if (!reader) return json(400, { error: "invalid_upload" });
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      totalBytes += chunk.value.byteLength;
+      if (totalBytes > 6 * 1024 * 1024) {
+        await reader.cancel();
+        return json(413, { error: "request_too_large" });
+      }
+      chunks.push(chunk.value);
+    }
+    const body = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const boundedRequest = new Request(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body,
+    });
+    form = await boundedRequest.formData();
   } catch {
     return json(400, { error: "invalid_upload" });
   }
