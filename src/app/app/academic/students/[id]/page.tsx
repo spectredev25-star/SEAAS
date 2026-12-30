@@ -23,6 +23,8 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     <AcademicPanel title={student.matric_number} description={student.programme + " · " + student.current_level + " level"}>
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
         <div className="grid h-32 w-32 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/10 bg-zinc-950">
+          {/* Signed URL is short-lived and restricted by the private Storage object policy. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           {photoUrl ? <img src={photoUrl} alt="Student portrait" className="h-full w-full object-cover" /> : <span className="text-xs text-zinc-600">No photograph</span>}
         </div>
         {canEdit && <form action={uploadStudentPhoto} className="grid max-w-lg flex-1 gap-3">
