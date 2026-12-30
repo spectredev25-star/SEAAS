@@ -69,7 +69,7 @@ private.academic_audit_log is an append-only trigger target. It records actor, a
 8. 20261230130000_build_03_server_only_photo_upload.sql — validate student-bound photo paths and remove direct Storage INSERT.
 9. 20261230131000_build_03_restrict_photo_upload.sql — restrictive Storage INSERT denial for anon/authenticated clients.
 
-All nine Build 03 migrations are applied to the connected SEAAS Supabase project. The student-photo-upload Edge Function is deployed and ACTIVE with JWT verification enabled. No student, course, semester, session or assignment sample rows were retained.
+All ten Build 03 migrations are applied to the connected SEAAS Supabase project. The student-photo-upload Edge Function is deployed and ACTIVE with JWT verification enabled. No student, course, semester, session or assignment sample rows were retained.
 
 ## Testing
 
