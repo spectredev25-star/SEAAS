@@ -97,6 +97,10 @@ No service-role or secret key is required by Build 02. Never expose one through 
 
 Configure a production SMTP provider, email templates, Auth rate limits and CAPTCHA/abuse controls in Supabase before real deployment. Verify that invite and recovery links reach the callback route. Supabase's default email sender is not intended as a production transactional mail service.
 
+## Database isolation test
+
+The SQL integration test is stored at `supabase/tests/rls_authz.sql`. Run it only against an isolated test database using the Supabase SQL Editor or a trusted PostgreSQL session. It creates transaction-scoped test identities, switches to the `authenticated` database role with test JWT subject claims, checks cross-scope access and write denial, and finishes with `ROLLBACK`. The test was run against the SEAAS project; fixture counts were checked afterward and were zero. It is not yet wired into GitHub Actions.
+
 ## Known limitations
 
 - Supabase project-level Auth settings (disable signups, email confirmation, SMTP, Site URL and redirect allow-list) are dashboard/Management API settings and must be explicitly verified by an operator; repository migrations cannot prove them.
