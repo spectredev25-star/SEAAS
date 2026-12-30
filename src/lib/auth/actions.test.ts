@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  requestPasswordResetAction,
+  signInAction,
+  signOutAction,
+  updatePasswordAction,
+  type AuthActionState,
+} from "./actions";
+
+const mocks = vi.hoisted(() => ({
+  createClient: vi.fn(),
+  redirect: vi.fn((path: string) => {
+    throw new Error("NEXT_REDIRECT:" + path);
+  }),
+  signInWithPassword: vi.fn(),
+  resetPasswordForEmail: vi.fn(),
+  getUser: vi.fn(),
+  updateUser: vi.fn(),
+  signOut: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
+vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+
+const initialState: AuthActionState = { kind: "idle", message: "" };
+
+function form(values: Record<string, string>): FormData {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(values)) data.set(key, value);
+  return data;
+}
+
+describe("authentication server actions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.createClient.mockResolvedValue({
+      auth: {
+        signInWithPassword: mocks.signInWithPassword,
+        resetPasswordForEmail: mocks.resetPasswordForEmail,
+        getUser: mocks.getUser,
+        updateUser: mocks.updateUser,
+        signOut: mocks.signOut,
+      },
+    });
+    mocks.signInWithPassword.mockResolvedValue({ error: null });
+    mocks.resetPasswordForEmail.mockResolvedValue({ error: null });
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: "test-user", email_confirmed_at: "2026-12-30T00:00:00Z" } },
+      error: null,
+    });
+    mocks.updateUser.mockResolvedValue({ error: null });
+    mocks.signOut.mockResolvedValue({ error: null });
+    process.env.APP_URL = "https://seaas.example.test";
+  });
+
+  it("signs in with valid credentials and preserves password whitespace", async () => {
+    const data = form({ email: " USER@EXAMPLE.TEST ", password: "  correct horse battery staple  " });
+    await expect(signInAction(initialState, data)).rejects.toThrow("NEXT_REDIRECT:/app");
+    expect(mocks.signInWithPassword).toHaveBeenCalledWith({
+      email: "user@example.test",
+      password: "  correct horse battery staple  ",
+    });
+  });
+
+  it("returns a generic error for invalid credentials", async () => {
+    mocks.signInWithPassword.mockResolvedValue({ error: { message: "Invalid login credentials" } });
+    const result = await signInAction(initialState, form({ email: "user@example.test", password: "incorrect" }));
+    expect(result).toEqual({ kind: "error", message: "Unable to sign in with those details." });
+  });
+
+  it("does not disclose unverified-account state", async () => {
+    mocks.signInWithPassword.mockResolvedValue({ error: { message: "Email not confirmed" } });
+    const result = await signInAction(initialState, form({ email: "user@example.test", password: "correct-password" }));
+    expect(result.message).toBe("Unable to sign in with those details.");
+  });
+
+  it("returns an enumeration-resistant password recovery response", async () => {
+    mocks.resetPasswordForEmail.mockResolvedValue({ error: { message: "User not found" } });
+    const result = await requestPasswordResetAction(initialState, form({ email: "user@example.test" }));
+    expect(result.kind).toBe("success");
+    expect(result.message).toBe("If an eligible account exists, password recovery instructions will be sent.");
+    expect(mocks.resetPasswordForEmail).toHaveBeenCalledWith("user@example.test", {
+      redirectTo: "https://seaas.example.test/auth/callback?next=%2Freset-password",
+    });
+  });
+
+  it("rejects an expired or missing recovery session", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: { message: "Auth session missing" } });
+    const result = await updatePasswordAction(initialState, form({
+      password: "a-long-secure-password",
+      confirmPassword: "a-long-secure-password",
+    }));
+    expect(result.kind).toBe("error");
+    expect(result.message).toMatch(/invalid or has expired/i);
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("updates the password only for a verified recovery session", async () => {
+    await expect(updatePasswordAction(initialState, form({
+      password: "a-long-secure-password",
+      confirmPassword: "a-long-secure-password",
+    }))).rejects.toThrow("NEXT_REDIRECT:/app");
+    expect(mocks.updateUser).toHaveBeenCalledWith({ password: "a-long-secure-password" });
+  });
+
+  it("terminates the local session and redirects to login", async () => {
+    await expect(signOutAction()).rejects.toThrow("NEXT_REDIRECT:/login");
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
+  });
+});
