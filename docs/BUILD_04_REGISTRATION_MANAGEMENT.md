@@ -111,7 +111,7 @@ Build 04 must not be marked complete until these items are addressed:
 2. Add authenticated Playwright workflows for student CSV/XLSX imports, registration CSV/XLSX imports, approval, rejection, duplicate handling, and registration management using isolated test identities/data.
 3. Configure a dedicated Supabase Auth test environment and private test credentials; do not use production student data or add auth bypasses.
 4. Implement and verify automated retention/deletion for private source files and define the retained audit metadata policy.
-5. Add concurrency and forced-rollback integration tests for simultaneous imports and large-batch commit failure.
+5. Add concurrent-import integration coverage. A forced-rollback regression test has been added to `supabase/tests/rls_authz.sql`; it verifies that a failed multi-row commit leaves no partial student records and keeps the batch approved for retry. The new test is pending CI execution.
 6. Complete final deployment/migration verification against an isolated Supabase environment before applying the additive migration to production.
 
 The migration has been committed to this feature branch only. It has **not** been applied to the connected production Supabase project.
