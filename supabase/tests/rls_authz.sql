@@ -213,7 +213,7 @@ $$;
 -- Explicit privilege-escalation attempts: authenticated users cannot assign roles,
 -- mutate memberships, or modify another user's profile.
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
-do $
+do $rls$
 begin
   if has_table_privilege(current_user, 'public.user_memberships', 'INSERT')
      or has_table_privilege(current_user, 'public.user_memberships', 'UPDATE')
@@ -248,11 +248,11 @@ begin
     raise exception 'Profile RLS allowed cross-user modification';
   end if;
 end;
-$;
+$rls$;
 
 -- Institution administrators must not cross the institution boundary.
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
-do $
+do $rls$
 begin
   if (select count(*) from public.departments where institution_id = '20000000-0000-4000-8000-000000000002') <> 0 then
     raise exception 'Institution administrator read another institution departments';
@@ -265,11 +265,11 @@ begin
     raise exception 'Institution administrator can directly mutate memberships';
   end if;
 end;
-$;
+$rls$;
 
 -- Lecturer has no role-assignment capability and cannot read departmental admin data.
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
-do $
+do $rls$
 begin
   if has_table_privilege(current_user, 'public.user_memberships', 'INSERT')
      or has_table_privilege(current_user, 'public.role_permissions', 'INSERT') then
@@ -279,13 +279,13 @@ begin
     raise exception 'Lecturer can read department configuration';
   end if;
 end;
-$;
+$rls$;
 
 -- Anonymous requests cannot read protected tables. Missing JWT claims also resolve
 -- to no active identity and therefore no protected rows.
 reset role;
 set local role anon;
-do $
+do $rls$
 begin
   if has_table_privilege(current_user, 'public.profiles', 'SELECT')
      or has_table_privilege(current_user, 'public.user_memberships', 'SELECT') then
@@ -298,12 +298,12 @@ begin
     null;
   end;
 end;
-$;
+$rls$;
 reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '', true);
-do $
+do $rls$
 begin
   if (select count(*) from public.profiles) <> 0
      or (select count(*) from public.user_memberships) <> 0
@@ -311,11 +311,11 @@ begin
     raise exception 'Authenticated request without a subject accessed protected rows';
   end if;
 end;
-$;
+$rls$;
 reset role;
 
 -- All seven application tables must have RLS enabled and no write policies.
-do $
+do $rls$
 declare
   table_name text;
 begin
@@ -342,6 +342,6 @@ begin
     end if;
   end loop;
 end;
-$;
+$rls$;
 
 rollback;
