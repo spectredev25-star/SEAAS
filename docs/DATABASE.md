@@ -25,7 +25,7 @@ All new tables use UUID primary keys, created_at/updated_at timestamps, explicit
 New permission codes are seeded with ON CONFLICT DO NOTHING; existing role mappings are not replaced.
 
 - Institution administrator: institution.students.manage, institution.courses.manage, institution.academic_sessions.manage, institution.lecturers.assign.
-- Department administrator: department.students.manage, department.courses.manage, department.academic_sessions.manage, department.lecturers.assign, department.academic_records.read.
+- Department administrator: department.students.manage, department.courses.manage, department.lecturers.assign, department.academic_records.read. Department administrators can read the shared institution academic calendar but cannot create, edit, activate or archive sessions or semesters.
 - Lecturer and course coordinator: no new administrative permission. Their existing course permission codes are usable only after an active lecturer_assignments row exists.
 - Platform administrator: no implicit academic/student access.
 
@@ -35,7 +35,7 @@ The server permission catalogue is src/lib/auth/permissions.ts. Course-specific 
 
 - Institutions: platform administrators may create and manage institution status; institution administrators may edit their own institution details only.
 - Departments: institution administrators manage departments inside their institution. Department institutional ownership and record ID are immutable through ordinary updates.
-- Academic sessions and semesters: institution- and department-scoped academic-management permissions; lecturers may read only sessions/semesters linked to their active assignment. **Scope decision:** sessions and semesters are institution-level records with no department_id, so `department.academic_sessions.manage` currently delegates management of the shared institution calendar to department administrators in that institution. This is not cross-institution access, but it is broader than department-only write scope and needs owner confirmation before merge.
+- Academic sessions and semesters: institution administrators manage the shared institution calendar; department administrators and lecturers may read only within their authorised institution/assignment scope. **Authorization decision:** sessions and semesters are shared institution-level records. Only institution administrators can create or modify them; department administrators retain read access through `department.academic_records.read`.
 - Courses: institution and department administrators manage in their scope; lecturers/coordinators may read only actively assigned courses.
 - Students: only institution/department academic administrators may read or write; lecturers and students have no student-directory access in Build 03.
 - Lecturer assignments: scoped administrators manage assignments; assignees may read their own assignment rows.
@@ -70,9 +70,9 @@ private.academic_audit_log is an append-only trigger target. It records actor, a
 9. 20261230115410_build_03_restrict_photo_upload.sql — restrictive Storage INSERT denial for anon/authenticated clients.
 10. 20261230115846_build_03_audit_status_precision.sql — audit only actual status transitions.
 11. 20261230120053_build_03_immutable_record_fields.sql — immutable record IDs and creation timestamps.
-12. 20261230122824_build_03_active_lecturer_membership_guard.sql — require active verified lecturer membership for assignment-scoped RLS reads and lock parent sessions during semester date validation.
+12. 20261230122824_build_03_active_lecturer_membership_guard.sql — require active verified lecturer membership for assignment-scoped RLS reads and lock parent sessions during semester date validation.\n13. 20261230123500_build_03_institution_calendar_admin_only.sql — restrict shared academic session and semester writes to institution administrators.
 
-All twelve Build 03 migrations are applied to the connected SEAAS Supabase project. The student-photo-upload Edge Function is deployed and ACTIVE with JWT verification enabled. No student, course, semester, session or assignment sample rows were retained.
+All thirteen Build 03 migrations are applied to the connected SEAAS Supabase project. The student-photo-upload Edge Function is deployed and ACTIVE with JWT verification enabled. No student, course, semester, session or assignment sample rows were retained.
 
 ## Testing
 
