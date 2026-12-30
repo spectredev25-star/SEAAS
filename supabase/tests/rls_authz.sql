@@ -892,6 +892,18 @@ select public.validate_import_batch_rows(
 select public.transition_import_batch(
   '90000000-0000-4000-8000-000000000001', 'awaiting_approval', 1, 1, 0, 0
 );
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+do $build04$
+begin
+  begin
+    perform public.decide_import_batch('90000000-0000-4000-8000-000000000001', 'approved', 'Cross-department approval attempt');
+    raise exception 'A user outside the batch scope approved the import';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$build04$;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 select public.decide_import_batch('90000000-0000-4000-8000-000000000001', 'approved', 'Validated test batch');
 select public.commit_import_batch('90000000-0000-4000-8000-000000000001');
 
