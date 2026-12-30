@@ -100,7 +100,7 @@ export async function uploadAcademicImport(form: FormData): Promise<void> {
     uploaded_by: identity.user.id,
     import_options: importOptions,
   }).select("id").single();
-  if (batchError || !batch) redirect(IMPORT_PATH + "?error=" + (batchError?.code === "23505" ? "duplicate" : "failed"));
+  if (batchError || !batch) redirect(IMPORT_PATH + "?error=" + (batchError?.code === "23505" ? "duplicate-file" : "failed"));
 
   const storagePath = institutionId + "/" + departmentId + "/" + batch.id + "/" + parsed.safeFilename;
   const { error: storageError } = await supabase.storage.from("academic-imports").upload(storagePath, file, {
