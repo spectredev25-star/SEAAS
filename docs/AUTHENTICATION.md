@@ -51,7 +51,7 @@ Server authorization is centralised in `src/lib/auth/server.ts`:
 - `requireAppIdentity()`
 - `requirePermission(permission, scope)`
 
-Pass institution and department IDs from the server-validated resource being accessed, never from an untrusted client value alone. Every future Server Action and Route Handler that reads or mutates protected resources must independently call the relevant authorization check. Database RLS remains mandatory even after server checks.
+Pass institution and department IDs from the server-validated resource being accessed, never from an untrusted client value alone. Department permissions require both IDs. The server evaluator deliberately denies `course.*`, `examination.*`, `assessment.*` and `student.*` permissions until their resource-assignment models exist; seeded role mappings are reserved, not active grants to arbitrary resources. Every future Server Action and Route Handler that reads or mutates protected resources must independently call the relevant authorization check. Database RLS remains mandatory even after server checks.
 
 ## Database structure and RLS
 
