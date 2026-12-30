@@ -528,6 +528,94 @@ export type Database = {
           },
         ]
       }
+
+      course_registrations: {
+        Row: {
+          id: string; institution_id: string; department_id: string; student_id: string;
+          course_id: string; academic_session_id: string; semester_id: string; status: string;
+          status_reason: string | null; import_batch_id: string | null; created_by: string;
+          updated_by: string; created_at: string; updated_at: string;
+        }
+        Insert: {
+          id?: string; institution_id: string; department_id: string; student_id: string;
+          course_id: string; academic_session_id: string; semester_id: string; status?: string;
+          status_reason?: string | null; import_batch_id?: string | null; created_by: string;
+          updated_by: string; created_at?: string; updated_at?: string;
+        }
+        Update: {
+          id?: string; institution_id?: string; department_id?: string; student_id?: string;
+          course_id?: string; academic_session_id?: string; semester_id?: string; status?: string;
+          status_reason?: string | null; import_batch_id?: string | null; created_by?: string;
+          updated_by?: string; created_at?: string; updated_at?: string;
+        }
+        Relationships: []
+      }
+      import_approvals: {
+        Row: { id: string; batch_id: string; approved_by: string; decision: string; decision_reason: string | null; created_at: string }
+        Insert: { id?: string; batch_id: string; approved_by: string; decision: string; decision_reason?: string | null; created_at?: string }
+        Update: { id?: string; batch_id?: string; approved_by?: string; decision?: string; decision_reason?: string | null; created_at?: string }
+        Relationships: []
+      }
+      import_batch_rows: {
+        Row: {
+          id: string; batch_id: string; row_number: number; raw_data: Json; mapped_data: Json | null;
+          validation_errors: Json; row_status: string; target_record_id: string | null;
+          created_at: string; updated_at: string;
+        }
+        Insert: {
+          id?: string; batch_id: string; row_number: number; raw_data: Json; mapped_data?: Json | null;
+          validation_errors?: Json; row_status?: string; target_record_id?: string | null;
+          created_at?: string; updated_at?: string;
+        }
+        Update: {
+          id?: string; batch_id?: string; row_number?: number; raw_data?: Json; mapped_data?: Json | null;
+          validation_errors?: Json; row_status?: string; target_record_id?: string | null;
+          created_at?: string; updated_at?: string;
+        }
+        Relationships: []
+      }
+      import_batches: {
+        Row: {
+          id: string; institution_id: string; department_id: string; import_type: string;
+          source_filename: string; source_sha256: string; status: string; uploaded_by: string;
+          approved_by: string | null; approved_at: string | null; import_options: Json;
+          total_rows: number; valid_rows: number; invalid_rows: number; duplicate_rows: number;
+          created_rows: number; updated_rows: number; skipped_rows: number; rejected_rows: number;
+          created_at: string; updated_at: string;
+        }
+        Insert: {
+          id?: string; institution_id: string; department_id: string; import_type: string;
+          source_filename: string; source_sha256: string; status?: string; uploaded_by: string;
+          approved_by?: string | null; approved_at?: string | null; import_options?: Json;
+          total_rows?: number; valid_rows?: number; invalid_rows?: number; duplicate_rows?: number;
+          created_rows?: number; updated_rows?: number; skipped_rows?: number; rejected_rows?: number;
+          created_at?: string; updated_at?: string;
+        }
+        Update: {
+          id?: string; institution_id?: string; department_id?: string; import_type?: string;
+          source_filename?: string; source_sha256?: string; status?: string; uploaded_by?: string;
+          approved_by?: string | null; approved_at?: string | null; import_options?: Json;
+          total_rows?: number; valid_rows?: number; invalid_rows?: number; duplicate_rows?: number;
+          created_rows?: number; updated_rows?: number; skipped_rows?: number; rejected_rows?: number;
+          created_at?: string; updated_at?: string;
+        }
+        Relationships: []
+      }
+      import_mapping_templates: {
+        Row: {
+          id: string; institution_id: string; department_id: string; import_type: string;
+          template_name: string; column_mapping: Json; created_by: string; created_at: string; updated_at: string;
+        }
+        Insert: {
+          id?: string; institution_id: string; department_id: string; import_type: string;
+          template_name: string; column_mapping: Json; created_by: string; created_at?: string; updated_at?: string;
+        }
+        Update: {
+          id?: string; institution_id?: string; department_id?: string; import_type?: string;
+          template_name?: string; column_mapping?: Json; created_by?: string; created_at?: string; updated_at?: string;
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -586,6 +674,48 @@ export type Database = {
           student_status: string
           total_count: number
         }[]
+      }
+
+      commit_import_batch: {
+        Args: { target_batch_id: string }
+        Returns: {
+          id: string; institution_id: string; department_id: string; import_type: string;
+          source_filename: string; source_sha256: string; status: string; uploaded_by: string;
+          approved_by: string | null; approved_at: string | null; import_options: Json;
+          total_rows: number; valid_rows: number; invalid_rows: number; duplicate_rows: number;
+          created_rows: number; updated_rows: number; skipped_rows: number; rejected_rows: number;
+          created_at: string; updated_at: string;
+        }
+      }
+      decide_import_batch: {
+        Args: { target_batch_id: string; target_decision: string; target_reason?: string }
+        Returns: {
+          id: string; institution_id: string; department_id: string; import_type: string;
+          source_filename: string; source_sha256: string; status: string; uploaded_by: string;
+          approved_by: string | null; approved_at: string | null; import_options: Json;
+          total_rows: number; valid_rows: number; invalid_rows: number; duplicate_rows: number;
+          created_rows: number; updated_rows: number; skipped_rows: number; rejected_rows: number;
+          created_at: string; updated_at: string;
+        }
+      }
+      transition_import_batch: {
+        Args: { target_batch_id: string; target_status: string; target_total?: number; target_valid?: number; target_invalid?: number; target_duplicates?: number }
+        Returns: {
+          id: string; institution_id: string; department_id: string; import_type: string;
+          source_filename: string; source_sha256: string; status: string; uploaded_by: string;
+          approved_by: string | null; approved_at: string | null; import_options: Json;
+          total_rows: number; valid_rows: number; invalid_rows: number; duplicate_rows: number;
+          created_rows: number; updated_rows: number; skipped_rows: number; rejected_rows: number;
+          created_at: string; updated_at: string;
+        }
+      }
+      validate_import_batch_row: {
+        Args: { target_batch_id: string; target_row_id: string; target_mapped_data: Json }
+        Returns: {
+          id: string; batch_id: string; row_number: number; raw_data: Json; mapped_data: Json | null;
+          validation_errors: Json; row_status: string; target_record_id: string | null;
+          created_at: string; updated_at: string;
+        }
       }
     }
     Enums: {
