@@ -652,4 +652,55 @@ end;
 $academic$;
 reset role;
 
+
+-- Search RPCs are SECURITY INVOKER, parameterised and still constrained by row-level security.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+do $academic$
+begin
+  if (select count(*) from public.search_students(null, 'matric', '30000000-0000-4000-8000-000000000001', null, null, 1, 25)) <> 1 then
+    raise exception 'Student search did not respect the caller department scope';
+  end if;
+  if (select count(*) from public.search_students(null, 'matric', '30000000-0000-4000-8000-000000000002', null, null, 1, 25)) <> 0 then
+    raise exception 'Student search escaped department RLS';
+  end if;
+  if (select count(*) from public.search_students('%', 'matric', null, null, null, 1, 25)) <> 0 then
+    raise exception 'Student search treated wildcard input as an unrestricted match';
+  end if;
+  if (select count(*) from public.search_courses(null, 'code', '30000000-0000-4000-8000-000000000001', 1, 25)) <> 1 then
+    raise exception 'Course search did not respect department RLS';
+  end if;
+end;
+$academic$;
+reset role;
+
+-- Every new academic table must have RLS enabled and explicit scoped policies.
+do $academic$
+declare table_name text;
+begin
+  foreach table_name in array array['academic_sessions', 'semesters', 'courses', 'students', 'lecturer_assignments'] loop
+    if not exists (
+      select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = table_name and c.relrowsecurity
+    ) then
+      raise exception 'RLS is not enabled on public.%', table_name;
+    end if;
+    if (select count(*) from pg_policies where schemaname = 'public' and tablename = table_name) < 3 then
+      raise exception 'Expected explicit select/insert/update policies on public.%', table_name;
+    end if;
+    if exists (select 1 from pg_policies where schemaname = 'public' and tablename = table_name and cmd = 'DELETE') then
+      raise exception 'Unexpected academic delete policy on public.%', table_name;
+    end if;
+  end loop;
+  if not exists (
+    select 1 from storage.buckets
+    where id = 'student-photos' and public = false
+      and file_size_limit = 5242880
+      and allowed_mime_types @> array['image/jpeg','image/png','image/webp']
+  ) then
+    raise exception 'Student photo bucket is not private or has unsafe upload limits';
+  end if;
+end;
+$academic$;
+
 rollback;
