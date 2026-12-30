@@ -52,6 +52,7 @@ create table public.import_batches (
   updated_rows integer not null default 0 check (updated_rows >= 0),
   skipped_rows integer not null default 0 check (skipped_rows >= 0),
   rejected_rows integer not null default 0 check (rejected_rows >= 0),
+  source_file_deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint import_batches_department_scope_fk
@@ -761,6 +762,9 @@ begin
       if new.valid_rows is distinct from old.valid_rows then changed := array_append(changed, 'valid_rows'); end if;
       if new.invalid_rows is distinct from old.invalid_rows then changed := array_append(changed, 'invalid_rows'); end if;
       if new.duplicate_rows is distinct from old.duplicate_rows then changed := array_append(changed, 'duplicate_rows'); end if;
+      if new.source_file_deleted_at is distinct from old.source_file_deleted_at then
+        changed := array_append(changed, 'source_file_deleted_at');
+      end if;
     end if;
   elsif tg_table_name = 'import_approvals' then
     select b.id, b.institution_id, b.department_id
