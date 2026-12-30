@@ -5,7 +5,7 @@ import { canAccessPermission, PERMISSIONS, type PermissionCode } from "@/lib/aut
 import { getAppIdentity, type ActiveAppIdentity } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
-import { parseImportFile } from "./parse-file";
+import { parseImportFile, type ParsedImportFile } from "./parse-file";
 import { splitUnambiguousStudentName, type ImportType } from "./csv";
 
 const IMPORT_PATH = "/app/academic/imports";
@@ -60,7 +60,7 @@ export async function uploadAcademicImport(form: FormData): Promise<void> {
 
   const file = form.get("file");
   if (!(file instanceof File)) redirect(IMPORT_PATH + "?error=file");
-  let parsed;
+  let parsed: ParsedImportFile;
   try {
     parsed = await parseImportFile(file);
   } catch {
