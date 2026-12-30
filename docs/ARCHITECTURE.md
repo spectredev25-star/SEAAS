@@ -52,6 +52,14 @@ The `user_memberships` foreign key ties each department to its institution. A tr
 
 The Proxy propagates Supabase SSR cache-control headers when refreshing cookies and explicitly sets `Cache-Control: private, no-store` for requests with verified claims. Authenticated pages and responses must not be publicly cached. Future Route Handlers should set `Cache-Control: private, no-store` for user-specific responses.
 
+## Build 04 boundary (in progress)
+
+Build 04 adds an additive course-registration/import data model on top of the existing Build 03 academic records. It uses scoped import permissions, PostgreSQL RLS, composite tenant foreign keys, a private import-file bucket, guarded approval/lifecycle RPCs and an atomic insert-only commit path. CSV parsing and header mapping are implemented as server-independent TypeScript utilities.
+
+The current branch is a foundation, not a finished import workflow. XLSX parsing and signature/ZIP-bomb validation, authenticated upload and preview UI, update-existing modes, error report export, full registration management UI and real authenticated browser workflows remain to be implemented and verified. The migration is not yet applied to the connected Supabase project.
+
+No examination eligibility logic, examination creation, OCR, camera scanning, attendance, script tracking, grading, results approval, hardware detection or student portal is included.
+
 ## Build 03 boundary
 
 No course registrations, CSV/Excel imports, examination creation, OCR, camera scanning, attendance, script tracking, grading, results approval, hardware detection or student portal are included.
