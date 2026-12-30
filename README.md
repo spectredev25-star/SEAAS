@@ -2,35 +2,32 @@
 
 **Smart Examination Access and Assessment System**
 
-SEAAS is a security-conscious examination access and assessment platform foundation for higher education. The first implementation is department-first while preserving an architecture that can later support multiple departments and institutions.
+SEAAS is a security-conscious examination access and assessment platform for higher education. The initial deployment is department-first, with explicit institutional scope for future multi-department and multi-institution operation.
 
-> **Current milestone: Build 01 — Project Foundation & Architecture.** This release contains the application shell and engineering foundations only. It does not process real student or examination data.
+> **Current milestone: Build 02 — Authentication & Role-Based Access Control.**
 
 ## Stack
 
-- Next.js App Router
-- React
-- TypeScript (strict)
+- Next.js App Router (Next.js 16)
+- React 19 and strict TypeScript
 - Tailwind CSS v4
-- Supabase SSR clients and PostgreSQL type foundation
+- Supabase Auth, PostgreSQL, and Supabase SSR
 - pnpm 12.31.0
 - Vitest and Playwright
 - GitHub Actions
 
-## Requirements
+## Requirements and local setup
 
 - Node.js 22 or newer
-- pnpm 12.31.0 (the repository pins this in `package.json`)
-
-## Local setup
+- pnpm 12.31.0
 
 1. Clone this repository.
 2. Install/enable pnpm 12.31.0.
 3. Install dependencies with `pnpm install --frozen-lockfile`.
-4. Copy `.env.example` to `.env.local` if/when a Supabase project is connected.
-5. Run `pnpm dev`.
-
-The initial page does not require Supabase credentials. Supabase environment values are required only when a client factory is called.
+4. Copy `.env.example` to `.env.local`.
+5. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `APP_URL`.
+6. Configure the Supabase Auth settings described in [account provisioning](docs/AUTHENTICATION.md).
+7. Run `pnpm dev`.
 
 ## Quality checks
 
@@ -40,17 +37,18 @@ The initial page does not require Supabase credentials. Supabase environment val
 - `pnpm build`
 - `pnpm test:e2e` (requires Playwright Chromium)
 
-GitHub Actions configures each runner's temporary Git checkout for the repository's SHA-256 object format. It regenerates the lockfile with the pinned pnpm version, synchronizes changed lockfiles through the GitHub API on `main`, and requires pull requests to include an up-to-date lockfile. All validation installs use `--frozen-lockfile`; the runner does not use `git commit` or `git push`.
+## Authentication and access
 
-## Environment
+- Email/password sign-in; no public registration interface.
+- Email verification and PKCE callback handling.
+- Password recovery and password update.
+- Server-side cookie sessions refreshed by the Next.js 16 Proxy.
+- Central server-side permission checks plus PostgreSQL RLS.
+- Active memberships are required before protected app access.
+- Role assignment and institutional scope changes are restricted to trusted database operators.
 
-See `.env.example`. Only public Supabase connection values are defined. Never expose a service-role or secret key through a `NEXT_PUBLIC_*` variable.
+See [Authentication and provisioning](docs/AUTHENTICATION.md), [Architecture](docs/ARCHITECTURE.md), and [Security](docs/SECURITY.md).
 
-## Documentation
+## Build 02 scope boundary
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Security baseline](docs/SECURITY.md)
-
-## Scope
-
-Authentication, roles, institution/department management, student/course data, examination eligibility, OCR, attendance, script tracking, grading, analytics, and database tables are intentionally deferred to later approved builds.
+This build does not create students, courses, course registrations, examinations, OCR, attendance, script tracking, grading, analytics, or student-facing portal functionality. Course-specific assignment enforcement will be introduced with the course domain in a later build.
