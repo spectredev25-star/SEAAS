@@ -20,7 +20,7 @@
 - `src/lib/supabase/server.ts`: request-scoped server client using Next.js cookies.
 - `src/lib/supabase/proxy.ts`: session refresh and cache-header propagation.
 - `src/lib/supabase/database.types.ts`: generated public schema types.
-- No service-role key or secret key is used by Build 02.
+- Build 02 browser/server clients use the publishable key only. Build 03 student-photo upload uses the service-role credential exclusively inside the Supabase Edge Function runtime for Storage operations; it is absent from the Next.js runtime, tracked source and browser bundle.
 
 ## Authentication and authorization
 
