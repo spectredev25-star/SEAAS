@@ -104,9 +104,9 @@ create table public.courses (
   constraint courses_department_institution_fk foreign key (department_id, institution_id)
     references public.departments(id, institution_id) on delete restrict,
   constraint courses_id_scope_unique unique (id, institution_id, department_id),
-  constraint courses_department_code_unique unique (institution_id, department_id, course_code)
 );
 
+create unique index courses_department_code_ci_unique on public.courses(institution_id, department_id, lower(course_code));
 create index courses_department_status_idx on public.courses(department_id, status);
 create index courses_institution_level_idx on public.courses(institution_id, course_level);
 create index courses_title_search_idx on public.courses using gin (to_tsvector('simple', course_title));
@@ -135,7 +135,6 @@ create table public.students (
   constraint students_department_institution_fk foreign key (department_id, institution_id)
     references public.departments(id, institution_id) on delete restrict,
   constraint students_id_scope_unique unique (id, institution_id, department_id),
-  constraint students_institution_matric_unique unique (institution_id, matric_number),
   constraint students_photo_path_safe check (
     photo_path is null or (
       char_length(photo_path) <= 512
@@ -144,6 +143,7 @@ create table public.students (
   )
 );
 
+create unique index students_institution_matric_ci_unique on public.students(institution_id, lower(matric_number));
 create index students_department_status_idx on public.students(department_id, student_status);
 create index students_department_programme_idx on public.students(department_id, programme);
 create index students_institution_level_idx on public.students(institution_id, current_level);
@@ -288,6 +288,9 @@ create or replace function private.prevent_department_transfer()
 returns trigger language plpgsql set search_path = ''
 as $$
 begin
+  if new.id is distinct from old.id then
+    raise exception 'Department identifiers are immutable' using errcode = '23514';
+  end if;
   if new.institution_id is distinct from old.institution_id then
     raise exception 'Department institutional ownership cannot be changed through ordinary updates' using errcode = '23514';
   end if;
@@ -303,7 +306,10 @@ returns trigger language plpgsql set search_path = ''
 as $$
 begin
   if not (select private.has_permission('platform.institutions.manage')) then
-    if new.slug is distinct from old.slug or new.status is distinct from old.status then
+    if new.id is distinct from old.id then
+    raise exception 'Institution identifiers are immutable' using errcode = '23514';
+  end if;
+  if new.slug is distinct from old.slug or new.status is distinct from old.status then
       raise exception 'Only platform administrators may change institution slug or status' using errcode = '42501';
     end if;
   end if;
@@ -382,7 +388,8 @@ begin
   ) values (
     (select auth.uid()), tg_op, tg_table_name, record_uuid, inst, dept, changed, status_meta
   );
-  return coalesce(new, old);
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
 end;
 $$;
 revoke all on function private.audit_academic_change() from public, anon, authenticated;
