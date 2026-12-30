@@ -209,4 +209,134 @@ begin
 end;
 $$;
 
+
+-- Explicit privilege-escalation attempts: authenticated users cannot assign roles,
+-- mutate memberships, or modify another user's profile.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+do $
+begin
+  if has_table_privilege(current_user, 'public.user_memberships', 'INSERT')
+     or has_table_privilege(current_user, 'public.user_memberships', 'UPDATE')
+     or has_table_privilege(current_user, 'public.role_permissions', 'INSERT')
+     or has_table_privilege(current_user, 'public.roles', 'INSERT') then
+    raise exception 'Department administrator has role or membership write privileges';
+  end if;
+  begin
+    insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
+    select '10000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', id, 'active'
+    from public.roles where code = 'department_admin';
+    raise exception 'Expected membership assignment to be denied';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    update public.user_memberships set membership_status = 'revoked'
+    where user_id = auth.uid();
+    raise exception 'Expected self-membership update to be denied';
+  exception when insufficient_privilege then
+    null;
+  end;
+  if (select count(*) from public.departments where id = '30000000-0000-4000-8000-000000000002') <> 0 then
+    raise exception 'Department administrator read a different department';
+  end if;
+  if (select count(*) from public.profiles where id = '10000000-0000-4000-8000-000000000002') <> 0 then
+    raise exception 'Department administrator read another profile';
+  end if;
+  update public.profiles set full_name = 'Cross-user write attempt'
+  where id = '10000000-0000-4000-8000-000000000002';
+  if (select full_name from public.profiles where id = '10000000-0000-4000-8000-000000000002') = 'Cross-user write attempt' then
+    raise exception 'Profile RLS allowed cross-user modification';
+  end if;
+end;
+$;
+
+-- Institution administrators must not cross the institution boundary.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
+do $
+begin
+  if (select count(*) from public.departments where institution_id = '20000000-0000-4000-8000-000000000002') <> 0 then
+    raise exception 'Institution administrator read another institution departments';
+  end if;
+  if (select count(*) from public.institutions where id = '20000000-0000-4000-8000-000000000002') <> 0 then
+    raise exception 'Institution administrator read another institution';
+  end if;
+  if has_table_privilege(current_user, 'public.user_memberships', 'INSERT')
+     or has_table_privilege(current_user, 'public.user_memberships', 'UPDATE') then
+    raise exception 'Institution administrator can directly mutate memberships';
+  end if;
+end;
+$;
+
+-- Lecturer has no role-assignment capability and cannot read departmental admin data.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+do $
+begin
+  if has_table_privilege(current_user, 'public.user_memberships', 'INSERT')
+     or has_table_privilege(current_user, 'public.role_permissions', 'INSERT') then
+    raise exception 'Lecturer can assign or alter roles';
+  end if;
+  if (select count(*) from public.departments) <> 0 then
+    raise exception 'Lecturer can read department configuration';
+  end if;
+end;
+$;
+
+-- Anonymous requests cannot read protected tables. Missing JWT claims also resolve
+-- to no active identity and therefore no protected rows.
+reset role;
+set local role anon;
+do $
+begin
+  if has_table_privilege(current_user, 'public.profiles', 'SELECT')
+     or has_table_privilege(current_user, 'public.user_memberships', 'SELECT') then
+    raise exception 'Anonymous role has protected table read privileges';
+  end if;
+  begin
+    perform 1 from public.profiles;
+    raise exception 'Expected anonymous profile read to be denied';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '', true);
+do $
+begin
+  if (select count(*) from public.profiles) <> 0
+     or (select count(*) from public.user_memberships) <> 0
+     or (select count(*) from public.roles) <> 0 then
+    raise exception 'Authenticated request without a subject accessed protected rows';
+  end if;
+end;
+$;
+reset role;
+
+-- All seven application tables must have RLS enabled and no write policies.
+do $
+declare
+  table_name text;
+begin
+  foreach table_name in array array[
+    'profiles', 'institutions', 'departments', 'roles',
+    'permissions', 'role_permissions', 'user_memberships'
+  ] loop
+    if not (select c.relrowsecurity from pg_class c
+            join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname = 'public' and c.relname = table_name) then
+      raise exception 'RLS is not enabled on public.%', table_name;
+    end if;
+    if exists (
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = table_name
+        and cmd in ('INSERT', 'UPDATE', 'DELETE', 'ALL')
+    ) then
+      raise exception 'Unexpected write policy exists on public.%', table_name;
+    end if;
+  end loop;
+end;
+$;
+
 rollback;
