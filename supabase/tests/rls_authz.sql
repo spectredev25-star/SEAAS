@@ -48,6 +48,12 @@ insert into public.user_memberships (user_id, institution_id, department_id, rol
 select '10000000-0000-4000-8000-000000000005', null, null, id, 'active'
 from public.roles where code = 'platform_admin';
 
+-- Simulate an overly broad role mapping and prove the scope helper still denies it.
+insert into public.role_permissions (role_id, permission_id)
+select r.id, p.id from public.roles r cross join public.permissions p
+where r.code = 'institution_admin' and p.code = 'department.reports.read'
+on conflict do nothing;
+
 do $$
 begin
   begin
@@ -153,6 +159,9 @@ begin
   end if;
   if private.has_permission('institution.departments.manage', '20000000-0000-4000-8000-000000000002') then
     raise exception 'Institution admin can manage another institution';
+  end if;
+  if private.has_permission('department.reports.read', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then
+    raise exception 'Institution admin inherited a department-only permission';
   end if;
 end;
 $$;
