@@ -110,6 +110,7 @@ export default async function ImportBatchPage({
         ].map(([label, value]) => <div key={label} className="rounded-lg border border-white/10 bg-zinc-950/60 p-3"><p className="text-xs text-zinc-500">{label}</p><p className="mt-1 text-sm font-semibold capitalize text-zinc-100">{value}</p></div>)}
       </div>
       {batch.status === "completed" || batch.status === "completed_with_errors" ? <p className="mt-4 text-sm text-zinc-300">Created: {batch.created_rows} · Updated: {batch.updated_rows} · Skipped: {batch.skipped_rows} · Rejected: {batch.rejected_rows}</p> : null}
+      {manageable && (batch.invalid_rows + batch.duplicate_rows > 0 || previewRows.some((row) => row.row_status === "invalid" || row.row_status === "duplicate")) ? <p className="mt-3 text-sm"><Link href={"/app/academic/imports/" + batch.id + "/errors"} className="font-semibold text-orange-400 hover:text-orange-300">Download row error report (CSV)</Link></p> : null}
       {batch.approved_by ? <p className="mt-2 text-xs text-zinc-500">Decision recorded {batch.approved_at ? new Date(batch.approved_at).toLocaleString() : ""}.</p> : null}
     </AcademicPanel>
 
