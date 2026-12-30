@@ -135,8 +135,7 @@ export async function createAcademicSession(form: FormData): Promise<void> {
   const path = "/app/academic/sessions";
   const identity = await identityOrDeny(path);
   const institutionId = text(form, "institution_id", 64);
-  const departmentId = text(form, "department_id", 64) || undefined;
-  requireScoped(identity, institutionId, PERMISSIONS.institutionAcademicSessionsManage, PERMISSIONS.departmentAcademicSessionsManage, departmentId, path);
+  requireScoped(identity, institutionId, PERMISSIONS.institutionAcademicSessionsManage, undefined, undefined, path);
   const name = text(form, "name", 80);
   const start = text(form, "start_date", 10);
   const end = text(form, "end_date", 10);
@@ -153,7 +152,7 @@ export async function updateAcademicSession(form: FormData): Promise<void> {
   const supabase = await createClient();
   const { data: current, error: readError } = await supabase.from("academic_sessions").select("id, institution_id").eq("id", id).maybeSingle();
   if (readError || !current) deny(path);
-  requireScoped(identity, current.institution_id, PERMISSIONS.institutionAcademicSessionsManage, PERMISSIONS.departmentAcademicSessionsManage, undefined, path);
+  requireScoped(identity, current.institution_id, PERMISSIONS.institutionAcademicSessionsManage, undefined, undefined, path);
   const name = text(form, "name", 80);
   const start = text(form, "start_date", 10);
   const end = text(form, "end_date", 10);
@@ -171,7 +170,7 @@ export async function createSemester(form: FormData): Promise<void> {
   const supabase = await createClient();
   const { data: session, error: sessionError } = await supabase.from("academic_sessions").select("id, institution_id").eq("id", sessionId).maybeSingle();
   if (sessionError || !session) deny(path);
-  requireScoped(identity, session.institution_id, PERMISSIONS.institutionAcademicSessionsManage, PERMISSIONS.departmentAcademicSessionsManage, undefined, path);
+  requireScoped(identity, session.institution_id, PERMISSIONS.institutionAcademicSessionsManage, undefined, undefined, path);
   const name = text(form, "name", 80);
   const numberText = text(form, "semester_number", 4);
   const number = numberText ? Number(numberText) : null;
