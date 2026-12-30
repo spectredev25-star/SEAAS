@@ -472,6 +472,7 @@ on public.academic_sessions for select to authenticated
 using (
   (select private.has_permission('institution.academic_sessions.manage', institution_id))
   or (select private.has_permission('department.academic_sessions.manage', institution_id))
+  or exists (select 1 from public.lecturer_assignments la where la.academic_session_id = academic_sessions.id and la.lecturer_user_id = (select auth.uid()) and la.assignment_status = 'active')
 );
 create policy academic_sessions_insert_scoped
 on public.academic_sessions for insert to authenticated
@@ -495,6 +496,7 @@ on public.semesters for select to authenticated
 using (
   (select private.has_permission('institution.academic_sessions.manage', institution_id))
   or (select private.has_permission('department.academic_sessions.manage', institution_id))
+  or exists (select 1 from public.lecturer_assignments la where la.academic_session_id = semesters.academic_session_id and la.semester_id = semesters.id and la.lecturer_user_id = (select auth.uid()) and la.assignment_status = 'active')
 );
 create policy semesters_insert_scoped
 on public.semesters for insert to authenticated
