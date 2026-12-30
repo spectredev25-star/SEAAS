@@ -1,60 +1,47 @@
-# SEAAS — Architecture (Build 01)
+# SEAAS — Architecture (Build 02)
 
 ## Product identity
 
-**SEAAS** means **Smart Examination Access and Assessment System**. The initial product boundary is a department-first examination workflow platform. The architecture must not assume a single department forever: institution and department scope must be explicit when domain data is introduced.
-
-## Build 01 boundary
-
-This build establishes the Next.js App Router shell, design system, Supabase client boundaries, typed database placeholder, automated checks, and engineering documentation.
-
-It intentionally does **not** implement authentication, users, roles, academic records, courses, examinations, OCR, camera access, attendance, script tracking, grading, analytics, or database tables.
+**SEAAS** means **Smart Examination Access & Assessment System**. The initial deployment is department-first, with explicit institution and department boundaries for future multi-institution operation.
 
 ## Runtime architecture
 
-- Next.js App Router with React Server Components by default.
-- Client Components are reserved for browser interaction.
-- TypeScript strict mode is enabled.
-- Tailwind CSS v4 supplies the utility styling layer.
-- The PWA manifest establishes installability metadata; offline caching and service-worker behavior are not enabled in this foundation build.
+- Next.js 16 App Router with React Server Components by default.
+- React 19 and strict TypeScript.
+- Tailwind CSS v4.
+- Supabase Auth and PostgreSQL.
+- `@supabase/ssr` cookie-based PKCE sessions.
+- Next.js 16 `src/proxy.ts` refreshes/verifies sessions with `auth.getClaims()`; server authorization uses `auth.getUser()`.
+- Vitest and Playwright.
 
-## Supabase boundaries
+## Supabase client boundaries
 
-- `src/lib/supabase/client.ts`: browser-only client using the public publishable key.
-- `src/lib/supabase/server.ts`: server-only client using request cookies.
-- `src/lib/supabase/database.types.ts`: intentionally empty schema type until migrations exist.
-- `src/lib/supabase/env.ts`: validates public connection settings at client creation time.
+- `src/lib/supabase/client.ts`: browser client with the publishable key.
+- `src/lib/supabase/server.ts`: request-scoped server client using Next.js cookies.
+- `src/lib/supabase/proxy.ts`: session refresh and cache-header propagation.
+- `src/lib/supabase/database.types.ts`: generated public schema types.
+- No service-role key or secret key is used by Build 02.
 
-No service-role key or Supabase secret key is accepted or required. Do not prefix privileged secrets with `NEXT_PUBLIC_`. Any future privileged database operation must be isolated in a server-only module and justified by an explicit authorization design.
+## Authentication and authorization
 
-## Future domain design constraints
+- No public registration. Accounts are invited by trusted institution operators.
+- Invitation, email confirmation and password recovery use server-side `verifyOtp()` token-hash verification; `/auth/callback` also supports PKCE code exchange.
+- Protected application access requires a verified Auth user, active profile and active membership.
+- Roles are separate from permissions. User memberships carry explicit institution and department scope.
+- Permission checks are centralised in `src/lib/auth/server.ts`; permission identifiers are centralised in `src/lib/auth/permissions.ts`.
+- PostgreSQL RLS is authoritative for Data API access. Server-side checks are additional defence, not a substitute for RLS.
+- Role and membership changes are restricted to trusted operators until a scoped provisioning interface is designed.
 
-1. Model institution and department scope explicitly; do not hardcode one university into the schema.
-2. Define ownership and role authorization in trusted server-side logic and PostgreSQL Row Level Security, not merely in UI visibility or client-side route guards.
-3. Enable RLS on every exposed table and write narrowly scoped policies for each operation.
-4. Treat imported registration files, OCR output, manual overrides, and lecturer changes as untrusted input.
-5. Preserve immutable or append-only audit events for sensitive workflow transitions.
-6. Use database constraints and transactions for invariants; never rely solely on frontend validation.
-7. Apply least privilege to storage buckets, signed URLs, API routes, and background processing.
-8. Do not use user-editable metadata as an authorization source.
-9. Ensure institutional data isolation is tested for cross-department and cross-institution access.
+## Database security
 
-## Request and UI structure
+The public schema contains only the identity and authorization foundation: profiles, institutions, departments, roles, permissions, role_permissions and user_memberships. All seven tables have RLS enabled. The `private` schema is not exposed through PostgREST and contains narrowly scoped SECURITY DEFINER functions for verified-user and permission evaluation.
 
-- `src/app`: route segments, root layout, metadata, loading/error/not-found boundaries.
-- `src/components/layout`: application chrome and responsive navigation foundation.
-- `src/components/ui`: small reusable accessible UI primitives.
-- `src/lib/supabase`: typed Supabase integration boundary.
-- `src/lib/utils`: shared pure helpers.
-- `e2e`: browser-level shell tests.
-- `docs`: architecture and security notes.
+The `user_memberships` foreign key ties each department to its institution. A trigger enforces role scope: platform admins are platform-wide, institution admins are institution-wide, and all other current roles require a department scope. Active duplicate memberships are rejected by a unique index.
 
-## Caching and session handling
+## Caching
 
-The server client is request-scoped and reads/writes the Next.js cookie store. The current UI does not invoke authentication. A request proxy/session refresh flow should be introduced alongside the first authentication build, following the then-current Supabase SSR guidance. Do not cache authenticated user-specific responses publicly.
+The Proxy propagates Supabase SSR cache-control headers when refreshing cookies and explicitly sets `Cache-Control: private, no-store` for requests with verified claims. Authenticated pages and responses must not be publicly cached. Future Route Handlers should set `Cache-Control: private, no-store` for user-specific responses.
 
-## Deployment
+## Build 02 boundary
 
-The CI workflow generates and commits the initial pnpm lockfile on the first push, then installs with frozen lockfile and runs validation. Production deployment should use Node.js 22 or a supported newer LTS runtime, install with pnpm, and supply the two public Supabase environment variables only when a Supabase-backed feature is enabled.
-
-Build 01 can render without Supabase credentials because no page calls the Supabase clients.
+This build does not introduce students, courses, course registrations, examinations, OCR, camera access, attendance, script tracking, grading, analytics, or student-facing portal functionality. Course-specific assignment records will be introduced alongside the course domain.

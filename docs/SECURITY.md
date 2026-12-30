@@ -1,47 +1,56 @@
-# SEAAS — Security baseline (Build 01)
+# SEAAS — Security baseline (Build 02)
 
 ## Implemented safeguards
 
-- Strict TypeScript and ESLint checks.
-- Separate browser and server Supabase client modules.
-- Server Supabase module marked with `server-only`.
-- Only the Supabase URL and publishable key are read by the client factories.
-- No service-role or secret key is present in source, examples, or client bundles by design.
-- No database tables, privileged operations, authentication, or user data are introduced.
-- External links opened in a new tab use `rel="noopener noreferrer"`.
-- Security response headers include MIME sniffing protection, clickjacking protection, a restrictive referrer policy, and disabled unused device permissions.
-- React rendering is used; no unsafe HTML injection API is used.
-- Environment files are ignored except the documented `.env.example`.
+- Supabase Auth email/password only; no public sign-up UI.
+- Server-side token-hash verification for invite, email confirmation and recovery; PKCE callback exchange remains available with canonical-origin redirect validation.
+- Cookie sessions managed by `@supabase/ssr`; Next.js 16 Proxy refreshes via `getClaims()`.
+- Protected server operations validate identity with `getUser()`, confirmed email, active profile and active membership.
+- Generic sign-in and recovery responses reduce account enumeration.
+- Password input is preserved verbatim; only email addresses are trimmed and normalized.
+- No credentials or tokens are logged.
+- No service-role or secret key is referenced or exposed.
+- Role, permission and membership changes have no authenticated write grants.
+- Profiles are readable by their owner; users can update only display name and avatar URL.
+- All seven public application tables have RLS enabled.
+- SECURITY DEFINER helpers use an empty search path, qualified references, restricted execution and a non-exposed schema.
+- Membership foreign keys and a trigger enforce institution/department consistency and role scope.
+- SQL uses static statements and parameterised Supabase query builder calls; no untrusted SQL concatenation or dynamic SQL is present.
 
-## Explicit attack-surface review
+## Authorization invariants
 
-| Risk | Build 01 status | Required control when the feature is introduced |
-| --- | --- | --- |
-| SQL injection | No SQL statements or database endpoints exist yet. | Use Supabase's parameterized query builder or bound SQL parameters. Never concatenate untrusted values into SQL. Test malicious input against every query boundary. |
-| XSS | No user-generated content is rendered. | Keep React's escaped rendering; do not use `dangerouslySetInnerHTML` for untrusted content. Sanitize only where a justified rich-text feature requires HTML. |
-| CSRF | No mutation routes or authenticated sessions exist. | Use secure, same-site cookies and validate request origin/CSRF tokens for state-changing endpoints where appropriate. |
-| IDOR / BOLA | No records or authorization routes exist. | Enforce ownership, institution, department, and role scope in server-side authorization and PostgreSQL RLS. Test cross-tenant access. |
-| Secret exposure | Only public Supabase URL and publishable key are referenced. | Keep service-role/secret keys server-only; never use a `NEXT_PUBLIC_*` prefix for privileged credentials. |
-| Unsafe file processing | No uploads or file parsers exist. | Enforce allowlisted types, size limits, content inspection, safe storage paths, malware scanning where appropriate, and isolated parsing. |
-| SSRF | No server-side user-controlled URL fetches exist. | Avoid arbitrary URL fetches; validate destination hosts and block private/link-local address ranges if URL fetching becomes necessary. |
+- Lecturer permissions do not include department administration.
+- Department-scoped permissions require both the exact department and institution.
+- Institution administrators are institution-scoped.
+- Platform administrators receive platform permissions only; platform directory read does not grant academic-record access.
+- Users can read only their own membership rows.
+- Users cannot write their own role, membership, institution scope, department scope or account status.
+- An unverified, pending, suspended, disabled or unprovisioned account fails closed.
 
-## Required before production features
+## Database security and tests
 
-- Add a secret scanning action and dependency update policy.
-- Pin third-party GitHub Actions to reviewed immutable commit SHAs.
-- Add a Content Security Policy after identifying required script, style, image, and connection origins; avoid shipping a broken or overly broad CSP.
-- Add HTTPS/HSTS at the deployment edge.
-- Design and test RLS policies for every exposed table and storage bucket before connecting real academic data.
-- Add authorization tests for horizontal and vertical privilege escalation, IDOR/BOLA, tenant isolation, and privileged server actions.
-- Add rate limits and abuse controls for authentication, uploads, OCR, and public endpoints as those features arrive.
-- Validate and constrain all uploaded file types, sizes, content, and parsing paths; scan files where appropriate.
-- Audit dependencies and review transitive package changes before upgrades.
-- Never log credentials, session tokens, student identifiers, or sensitive examination data.
+All seven application tables in `public` have RLS enabled. Authenticated table grants are read-only except profile updates to `full_name` and `avatar_url`. No anonymous table grants are issued. RLS policies use `TO authenticated` and explicit ownership or scope predicates.
 
-## Threat-model notes
+The `private` schema must not be added to PostgREST's exposed schemas. Its SECURITY DEFINER functions run with an empty search path and fully qualified object names. Do not move them into `public` or grant execution to `anon`.
 
-The application will process sensitive academic and examination information in later builds. Treat matriculation identifiers, registration data, attendance records, scripts, marks, and audit trails as sensitive institutional data. Define retention, access, incident response, backup, and recovery policies before production use.
+`supabase/tests/rls_authz.sql` exercises separate transaction-scoped test identities for department administrators, lecturers, institution administrators and platform administrators. It checks profile and membership isolation, cross-department and cross-institution denial, role-scope constraints, duplicate membership prevention, write-grant denial, and the requirement to pair department IDs with institution IDs. The script ends with `ROLLBACK`; it was executed against the empty SEAAS project and the fixture counts were verified to be zero afterward. The SQL test is currently a manual database test, not part of GitHub Actions.
+
+## Security issue found during project inspection
+
+Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFINER event-trigger function named `ensure_rls`. It is owned by `postgres`, uses the fixed `pg_catalog, pg_temp` search path, and automatically enables RLS on newly created public tables. The Security Advisor initially flagged its default EXECUTE ACL. Build 02 revoked EXECUTE from `PUBLIC`, `anon` and `authenticated`. A transaction-scoped probe confirmed the event trigger still automatically enabled RLS after the revoke. The Security Advisor no longer reports the two SECURITY DEFINER execution warnings. Do not re-grant client EXECUTE or expose this event-trigger function as an application RPC.
+
+## Required before production
+
+- Verify Supabase Auth has public sign-ups disabled and email confirmation enabled.
+- Configure production SMTP, email templates, URL allow-list, rate limits and CAPTCHA/abuse controls.
+- Configure HTTPS/HSTS at the deployment edge.
+- Add secret scanning and dependency update automation.
+- Review and pin third-party GitHub Actions to immutable SHAs.
+- Add a Content Security Policy after confirming all required origins.
+- Run the RLS SQL integration test against a dedicated isolated test database in the release pipeline before real academic data is stored.
+- Add route/action authorization tests for every new resource and operation.
+- Define audit logging, retention, backup, recovery and incident response before real examination data is loaded.
 
 ## Current limitations
 
-This is a foundation, not a production-ready examination system. There is no authentication, authorization, database schema, RLS policy, storage configuration, audit log, or operational monitoring yet. Do not load real student or examination data into this build.
+No admin invitation UI or Admin API client is provided. Account invitations and membership provisioning use a documented trusted-operator procedure. Course-specific assignments are deferred until course tables exist. There are no academic records or student-facing features in this build.

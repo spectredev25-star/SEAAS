@@ -13,7 +13,7 @@ export async function createClient() {
       getAll() { return cookieStore.getAll(); },
       setAll(cookiesToSet) {
         try { for (const { name, value, options } of cookiesToSet) cookieStore.set(name, value, options); }
-        catch { /* Server Components cannot always mutate cookies. Add a request proxy with the auth build. */ }
+        catch { /* Server Components cannot mutate cookies; src/proxy.ts refreshes and writes them on the response. */ }
       }
     }
   });
