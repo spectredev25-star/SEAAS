@@ -153,7 +153,7 @@ export default async function RegistrationsPage({
           return "?" + query.toString();
         })()} className="text-sm font-semibold text-orange-400 hover:text-orange-300">Previous page</Link> : <span />}
         <span className="text-xs text-zinc-500">Page {pageNumber}</span>
-        {registrations.length === 100 ? <Link href={(() => {
+        {pageNumber < 1000 && registrations.length === 100 ? <Link href={(() => {
           const query = new URLSearchParams({ department_id: selectedDepartment!.id, page: String(pageNumber + 1) });
           if (search) query.set("q", search);
           if (sessionId) query.set("session_id", sessionId);
