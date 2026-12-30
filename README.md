@@ -51,7 +51,7 @@ See [Authentication and provisioning](docs/AUTHENTICATION.md), [Architecture](do
 
 ## Build 03 academic management
 
-Build 03 reuses the Build 02 institution and department records and adds academic sessions, semesters, courses, institutional student records and lecturer/course assignments. Academic data is protected by institution- and department-scoped RLS policies. Student photographs use a private Storage bucket and short-lived signed URLs.
+Build 03 reuses the Build 02 institution and department records and adds academic sessions, semesters, courses, institutional student records and lecturer/course assignments. Academic data is protected by institution- and department-scoped RLS policies. Department administrators can view the shared institution calendar, while institution administrators alone can modify sessions and semesters. Student photographs use a private Storage bucket and short-lived signed URLs.
 
 The build does not include course registration, CSV/Excel imports, examination creation, OCR, camera scanning, attendance, script tracking, grading, results approval, hardware detection or a student portal.
 
