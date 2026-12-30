@@ -34,7 +34,7 @@ describe("email token confirmation route", () => {
       "https://seaas.example.test/auth/confirm?token_hash=invite-secret&type=invite",
     );
     const response = await GET(request);
-    expect(response.headers.get("location")).toBe("https://seaas.example.test/auth/verified");
+    expect(response.headers.get("location")).toBe("https://seaas.example.test/accept-invite");
   });
 
   it("rejects unsupported token types without calling Supabase Auth", async () => {
