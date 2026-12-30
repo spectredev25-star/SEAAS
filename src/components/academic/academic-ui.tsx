@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
 export type AcademicRow = {
   id: string;
@@ -50,11 +50,11 @@ export function AcademicField({ label, children, className = "" }: { label: stri
   return <label className={"grid gap-2 text-sm font-medium text-zinc-200 " + className}>{label}{children}</label>;
 }
 
-export function AcademicInput({ className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+export function AcademicInput({ className = "", ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={"min-h-11 w-full rounded-lg border border-white/15 bg-zinc-950 px-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-orange-500 focus:outline-none disabled:opacity-50 " + className} />;
 }
 
-export function AcademicSelect({ className = "", children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+export function AcademicSelect({ className = "", children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} className={"min-h-11 w-full rounded-lg border border-white/15 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-orange-500 focus:outline-none " + className}>{children}</select>;
 }
 
