@@ -40,7 +40,7 @@ The `user_memberships` foreign key ties each department to its institution. A tr
 
 ## Caching
 
-The Proxy propagates Supabase SSR cache-control headers when refreshing cookies. Authenticated pages and responses must not be publicly cached. Future Route Handlers should set `Cache-Control: private, no-store` for user-specific responses.
+The Proxy propagates Supabase SSR cache-control headers when refreshing cookies and explicitly sets `Cache-Control: private, no-store` for requests with verified claims. Authenticated pages and responses must not be publicly cached. Future Route Handlers should set `Cache-Control: private, no-store` for user-specific responses.
 
 ## Build 02 boundary
 
