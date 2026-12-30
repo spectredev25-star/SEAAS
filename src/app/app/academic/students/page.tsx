@@ -68,7 +68,7 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
       <div className="mt-4 flex items-center justify-between text-sm">
         <Link className={page <= 1 ? "pointer-events-none text-zinc-700" : "text-orange-400"} href={"?q=" + encodeURIComponent(params.q ?? "") + "&field=" + field + "&department=" + (params.department ?? "") + "&status=" + (params.status ?? "") + "&level=" + (params.level ?? "") + "&page=" + Math.max(1, page - 1)}>Previous</Link>
         <span className="text-xs text-zinc-600">{page} / {Math.max(1, Math.ceil(totalCount / pageSize))}</span>
-        <Link className={page >= Math.ceil(filtered.length / pageSize) ? "pointer-events-none text-zinc-700" : "text-orange-400"} href={"?q=" + encodeURIComponent(params.q ?? "") + "&field=" + field + "&department=" + (params.department ?? "") + "&status=" + (params.status ?? "") + "&level=" + (params.level ?? "") + "&page=" + (page + 1)}>Next</Link>
+        <Link className={page >= Math.ceil(totalCount / pageSize) ? "pointer-events-none text-zinc-700" : "text-orange-400"} href={"?q=" + encodeURIComponent(params.q ?? "") + "&field=" + field + "&department=" + (params.department ?? "") + "&status=" + (params.status ?? "") + "&level=" + (params.level ?? "") + "&page=" + (page + 1)}>Next</Link>
       </div>
     </AcademicPanel>
   </>;
