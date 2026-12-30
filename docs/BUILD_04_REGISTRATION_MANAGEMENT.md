@@ -22,6 +22,7 @@ It does not add exam creation or scheduling, OCR, camera identification, attenda
 - Import history with filters and pagination.
 - Downloadable row-level CSV error reports. Exported cells are quoted and spreadsheet formula prefixes are neutralized.
 - Failed batches remain in audit history. A failed batch does not reserve its file checksum, so an authorized user can upload the same source again after correcting the issue.
+- A scheduled Edge Function deletes private source files for terminal batches after a configurable retention period (default 30 days). It records `source_file_deleted_at`; batch metadata and audit history remain available.
 
 ### Registration management
 
@@ -56,7 +57,8 @@ It does not add exam creation or scheduling, OCR, camera identification, attenda
 | XLSX expansion ratio | Maximum 100:1 |
 | XLSX entry size | Maximum 16 MiB |
 | XLSX formulas/macros/external relationships | Rejected |
-| Storage | Private \`academic-imports\` bucket with scoped access policies |
+| Storage | Private `academic-imports` bucket with scoped access policies |
+| Source-file retention | Default 30 days after batch creation for terminal batches; configurable from 1 to 3,650 days |
 
 The XLSX reader does not execute formulas or macros. Unsupported or malformed workbook structures are rejected rather than evaluated.
 
@@ -100,6 +102,7 @@ The latest GitHub Actions run on this branch passed:
 - production build
 - PostgreSQL/RLS integration tests, including batch staging, validation, approval-scope isolation, duplicate file handling, registration search SQL-injection input, audit-history scope, and direct staged-row DML denial
 - existing Playwright authentication and academic-route-protection tests
+- Deno unit tests for retention cut-off calculation, path validation and cron-secret comparison (new; pending CI execution)
 
 The existing Playwright suite does **not** yet exercise authenticated Build 04 import/approval workflows in a real Supabase Auth test environment.
 
@@ -110,7 +113,7 @@ Build 04 must not be marked complete until these items are addressed:
 1. Implement and test explicitly authorized \`update-existing\` and \`insert+update\` modes, including field-level preview and audit behaviour.
 2. Add authenticated Playwright workflows for student CSV/XLSX imports, registration CSV/XLSX imports, approval, rejection, duplicate handling, and registration management using isolated test identities/data.
 3. Configure a dedicated Supabase Auth test environment and private test credentials; do not use production student data or add auth bypasses.
-4. Implement and verify automated retention/deletion for private source files and define the retained audit metadata policy.
+4. Configure `IMPORT_RETENTION_CRON_SECRET` in Supabase Edge Function secrets and GitHub Actions secrets, deploy `cleanup-academic-imports`, and verify the scheduled deletion job. The code and daily workflow are present; the schedule is not active until those secrets and deployment are configured.
 5. Add concurrent-import integration coverage. A forced-rollback regression test has been added to `supabase/tests/rls_authz.sql`; it verifies that a failed multi-row commit leaves no partial student records and keeps the batch approved for retry. The new test is pending CI execution.
 6. Complete final deployment/migration verification against an isolated Supabase environment before applying the additive migration to production.
 
