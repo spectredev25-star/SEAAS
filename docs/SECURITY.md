@@ -31,7 +31,7 @@
 
 All public application tables (including the five Build 03 academic tables) have RLS enabled. Authenticated table grants are read-only except profile updates to `full_name` and `avatar_url`. No anonymous table grants are issued. RLS policies use `TO authenticated` and explicit ownership or scope predicates.
 
-The `private` schema must not be added to PostgREST's exposed schemas. Its SECURITY DEFINER functions run with an empty search path and fully qualified object names. Do not move them into `public` or grant execution to `anon`.
+The `private` schema must not be added to PostgREST's exposed schemas. Lecturer assignment read policies re-check the caller's active, verified lecturer/coordinator membership at query time, so a stale assignment does not preserve direct Data API access after membership suspension or revocation. Semester date validation locks its parent academic session while checking date bounds to serialize concurrent parent/child date changes. Its SECURITY DEFINER functions run with an empty search path and fully qualified object names. Do not move them into `public` or grant execution to `anon`.
 
 supabase/tests/rls_authz.sql exercises separate transaction-scoped identities for department administrators, lecturers, institution administrators and platform administrators. It checks cross-tenant academic reads/writes, composite foreign keys, date constraints, duplicate course/matriculation identifiers, lecturer assignment eligibility, restricted lecturer directory RPC, student photo Storage policies, audit actor/field capture, assignment revocation and platform-admin academic denial. The script ends with ROLLBACK and is run both against the connected project and by the PostgreSQL 17 GitHub Actions service.
 
