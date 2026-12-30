@@ -489,10 +489,10 @@ begin
     raise exception 'Not authorised for this import batch' using errcode = '42501';
   end if;
 
+  -- Public callers may only start validation and submit a completed preview.
+  -- Processing and terminal states are reserved for the atomic commit function.
   allowed := (batch.status = 'uploaded' and target_status = 'validating' and batch.uploaded_by = (select auth.uid()))
-    or (batch.status = 'validating' and target_status = 'awaiting_approval' and batch.uploaded_by = (select auth.uid()))
-    or (batch.status = 'approved' and target_status = 'processing')
-    or (batch.status = 'processing' and target_status in ('completed', 'completed_with_errors', 'failed'));
+    or (batch.status = 'validating' and target_status = 'awaiting_approval' and batch.uploaded_by = (select auth.uid()));
 
   if not allowed then
     raise exception 'Invalid import batch state transition' using errcode = '23514';
@@ -1087,7 +1087,8 @@ begin
     raise exception 'Every row must be validated before processing' using errcode = '23514';
   end if;
 
-  perform private.transition_import_batch(target_batch_id, 'processing');
+  update public.import_batches set status = 'processing'
+  where id = target_batch_id;
 
   if batch.import_type = 'students' then
     with inserted as (
@@ -1175,7 +1176,8 @@ begin
       rejected_rows = rejected_count
   where id = target_batch_id;
 
-  perform private.transition_import_batch(target_batch_id, final_status);
+  update public.import_batches set status = final_status
+  where id = target_batch_id;
   select * into batch from public.import_batches where id = target_batch_id;
   return batch;
 end;
