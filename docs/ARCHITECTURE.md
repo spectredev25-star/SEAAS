@@ -44,7 +44,7 @@ The `user_memberships` foreign key ties each department to its institution. A tr
 - Academic sessions and semesters are institution-scoped. A partial unique index allows one current session per institution; semester dates are constrained to the parent session.
 - Courses and students are department-scoped with composite (department_id, institution_id) foreign keys. Matriculation numbers and course codes are case-insensitively unique in their institutional/departmental scopes.
 - Student rows are institutional records and are not Supabase Auth identities.
-- Lecturer assignments reference existing Auth users, active lecturer/coordinator memberships, courses and academic sessions. Assignment scope is immutable; revocation preserves history.
+- Lecturer assignments reference existing Auth users, active lecturer/coordinator memberships, courses and academic sessions. Assignment scope is immutable; revocation preserves history. Lecturer RLS reads revalidate active verified membership on every request, so a stale assignment cannot preserve direct Data API access after membership suspension.
 - private.academic_audit_log records actor, action, entity, record ID, scope and changed field names. It does not store student field values.
 - Student photographs live in the private student-photos Storage bucket. The authenticated Supabase Edge Function validates image signature and size before using its server-only Storage client; direct client uploads are blocked. Profile pages use 60-second signed URLs.
 
