@@ -103,7 +103,7 @@ create table public.courses (
   updated_at timestamptz not null default now(),
   constraint courses_department_institution_fk foreign key (department_id, institution_id)
     references public.departments(id, institution_id) on delete restrict,
-  constraint courses_id_scope_unique unique (id, institution_id, department_id),
+  constraint courses_id_scope_unique unique (id, institution_id, department_id)
 );
 
 create unique index courses_department_code_ci_unique on public.courses(institution_id, department_id, lower(course_code));
@@ -259,7 +259,7 @@ begin
       and um.institution_id = new.institution_id
       and um.department_id = new.department_id
       and um.membership_status = 'active'
-      and r.code = 'lecturer'
+      and r.code in ('lecturer', 'course_coordinator')
       and p.account_status = 'active'
       and u.email_confirmed_at is not null
   ) then
@@ -284,6 +284,29 @@ create trigger lecturer_assignments_validate before insert or update on public.l
 for each row execute function private.validate_lecturer_assignment();
 
 -- Institution and department edits are audited; department institutional ownership is immutable.
+create or replace function private.prevent_academic_scope_transfer()
+returns trigger language plpgsql set search_path = ''
+as $
+declare before_data jsonb := to_jsonb(old); after_data jsonb := to_jsonb(new); strict_key text;
+begin
+  if after_data ->> 'id' is distinct from before_data ->> 'id' then
+    raise exception 'Academic record identifiers are immutable' using errcode = '23514';
+  end if;
+  foreach strict_key in array array['institution_id', 'department_id', 'academic_session_id'] loop
+    if before_data ? strict_key and after_data ->> strict_key is distinct from before_data ->> strict_key then
+      raise exception 'Academic record scope is immutable; use an authorised transfer workflow' using errcode = '23514';
+    end if;
+  end loop;
+  return new;
+end;
+$;
+
+revoke all on function private.prevent_academic_scope_transfer() from public, anon, authenticated;
+create trigger academic_sessions_scope_immutable before update on public.academic_sessions for each row execute function private.prevent_academic_scope_transfer();
+create trigger semesters_scope_immutable before update on public.semesters for each row execute function private.prevent_academic_scope_transfer();
+create trigger courses_scope_immutable before update on public.courses for each row execute function private.prevent_academic_scope_transfer();
+create trigger students_scope_immutable before update on public.students for each row execute function private.prevent_academic_scope_transfer();
+
 create or replace function private.prevent_department_transfer()
 returns trigger language plpgsql set search_path = ''
 as $$
