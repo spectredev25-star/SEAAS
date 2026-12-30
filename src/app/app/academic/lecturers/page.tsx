@@ -22,13 +22,13 @@ export default async function LecturerAssignmentsPage({ searchParams }: { search
   const semesters = semesterResult.data ?? [];
   const assignments = assignmentResult.data ?? [];
   const manageableDepartments = departments.filter((d) =>
-    canAccessPermission(identity.memberships, PERMISSIONS.institutionLecturersAssign, d.institution_id) ||
-    canAccessPermission(identity.memberships, PERMISSIONS.departmentLecturersAssign, d.institution_id, d.id)
+    canAccessPermission(identity.memberships, PERMISSIONS.institutionLecturersAssign, { institutionId: d.institution_id }) ||
+    canAccessPermission(identity.memberships, PERMISSIONS.departmentLecturersAssign, { institutionId: d.institution_id, departmentId: d.id })
   );
   const institutionIds = [...new Set(manageableDepartments.map((d) => d.institution_id))];
   const lecturerResults = await Promise.all(institutionIds.map(async (institutionId) => {
     const scopedDepartments = manageableDepartments.filter((d) => d.institution_id === institutionId);
-    const isInstitutionAdmin = canAccessPermission(identity.memberships, PERMISSIONS.institutionLecturersAssign, institutionId);
+    const isInstitutionAdmin = canAccessPermission(identity.memberships, PERMISSIONS.institutionLecturersAssign, { institutionId });
     if (isInstitutionAdmin) {
       const result = await supabase.rpc("list_assignable_lecturers", { target_institution_id: institutionId });
       return result.data ?? [];
