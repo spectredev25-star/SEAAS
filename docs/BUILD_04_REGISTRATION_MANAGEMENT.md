@@ -102,7 +102,7 @@ The latest GitHub Actions run on this branch passed:
 - production build
 - PostgreSQL/RLS integration tests, including batch staging, validation, approval-scope isolation, duplicate file handling, registration search SQL-injection input, audit-history scope, and direct staged-row DML denial
 - existing Playwright authentication and academic-route-protection tests
-- Deno unit tests for retention cut-off calculation, path validation and cron-secret comparison (new; pending CI execution)
+- Deno unit tests for retention cut-off calculation, path validation and cron-secret comparison (passed in GitHub Actions run 398)
 
 The existing Playwright suite does **not** yet exercise authenticated Build 04 import/approval workflows in a real Supabase Auth test environment.
 
@@ -114,7 +114,7 @@ Build 04 must not be marked complete until these items are addressed:
 2. Add authenticated Playwright workflows for student CSV/XLSX imports, registration CSV/XLSX imports, approval, rejection, duplicate handling, and registration management using isolated test identities/data.
 3. Configure a dedicated Supabase Auth test environment and private test credentials; do not use production student data or add auth bypasses.
 4. Configure `IMPORT_RETENTION_CRON_SECRET` in Supabase Edge Function secrets and GitHub Actions secrets, deploy `cleanup-academic-imports`, and verify the scheduled deletion job. The code and daily workflow are present; the schedule is not active until those secrets and deployment are configured.
-5. Add concurrent-import integration coverage. A forced-rollback regression test has been added to `supabase/tests/rls_authz.sql`; it verifies that a failed multi-row commit leaves no partial student records and keeps the batch approved for retry. The new test is pending CI execution.
+5. Add concurrent-import integration coverage. A forced-rollback regression test has been added to `supabase/tests/rls_authz.sql`; it verifies that a failed multi-row commit leaves no partial student records and keeps the batch approved for retry. The new forced-rollback test passed in GitHub Actions run 398.
 6. Complete final deployment/migration verification against an isolated Supabase environment before applying the additive migration to production.
 
 The migration has been committed to this feature branch only. It has **not** been applied to the connected production Supabase project.
