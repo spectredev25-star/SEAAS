@@ -423,7 +423,7 @@ $rls$;
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 set local role authenticated;
 update public.students set photo_path = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp' where id = '70000000-0000-4000-8000-000000000001';
-do $
+do $$
 begin
   if (select count(*) from public.students) <> 1 then raise exception 'Department admin crossed student department boundary'; end if;
   if (select count(*) from public.courses) <> 1 then raise exception 'Department admin crossed course department boundary'; end if;
