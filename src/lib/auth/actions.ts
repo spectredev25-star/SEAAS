@@ -73,6 +73,28 @@ export async function updatePasswordAction(
   redirect("/app");
 }
 
+export async function setInvitePasswordAction(
+  _previousState: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const password = readRawString(formData, "password");
+  const confirmation = readRawString(formData, "confirmPassword");
+  if (password.length < 12 || password.length > 128) {
+    return { kind: "error", message: "Use a password between 12 and 128 characters." };
+  }
+  if (password !== confirmation) return { kind: "error", message: "The passwords do not match." };
+
+  const supabase = await createClient();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user?.email_confirmed_at) {
+    return { kind: "error", message: "This invitation is invalid or has expired. Ask your institution for a new invitation." };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { kind: "error", message: "The password could not be set. Ask your institution for a new invitation." };
+  redirect("/pending");
+}
+
 export async function signOutAction(): Promise<never> {
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" });
