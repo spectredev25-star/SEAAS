@@ -4,7 +4,7 @@
 
 SEAAS is a security-conscious examination access and assessment platform for higher education. The initial deployment is department-first, with explicit institutional scope for future multi-department and multi-institution operation.
 
-> **Current milestone: Build 03 — Department & Academic Management (final verification in progress).**
+> **Current milestone: Build 04 — Student and Course Registration Management (in progress).**
 
 ## Stack
 
@@ -55,4 +55,4 @@ Build 03 reuses the Build 02 institution and department records and adds academi
 
 The build does not include course registration, CSV/Excel imports, examination creation, OCR, camera scanning, attendance, script tracking, grading, results approval, hardware detection or a student portal.
 
-See docs/DATABASE.md, docs/ARCHITECTURE.md and docs/SECURITY.md for the academic schema, permissions, RLS and storage model. Build 04 has not started.
+See docs/DATABASE.md, docs/ARCHITECTURE.md and docs/SECURITY.md for the academic schema, permissions, RLS and storage model. Build 04 is being developed on `build-04/registration-management`. It introduces controlled student and course-registration imports, validation, approval, audit history and registration management. It does not include examination or eligibility workflows.
