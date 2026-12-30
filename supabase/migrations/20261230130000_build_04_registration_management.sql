@@ -775,4 +775,395 @@ for each row execute function private.audit_build04_change();
 
 comment on table private.import_audit_log is 'Append-only Build 04 audit metadata; excludes imported student values and file contents.';
 
+
+-- Server-side validation derives reference IDs from scoped database records.
+-- Clients cannot mark a row valid by supplying their own status or error list.
+create or replace function private.validate_import_batch_row(
+  target_batch_id uuid,
+  target_row_id uuid,
+  target_mapped_data jsonb
+)
+returns public.import_batch_rows
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  batch public.import_batches%rowtype;
+  staged public.import_batch_rows%rowtype;
+  mapped jsonb := target_mapped_data;
+  errors jsonb := '[]'::jsonb;
+  duplicate_found boolean := false;
+  department_name text;
+  department_slug text;
+  student_matches integer := 0;
+  course_matches integer := 0;
+  student_uuid uuid;
+  course_uuid uuid;
+  session_uuid uuid;
+  semester_uuid uuid;
+  year_value integer;
+  student_status_value text;
+  registration_status_value text;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  if mapped is null or pg_catalog.jsonb_typeof(mapped) <> 'object' then
+    raise exception 'Mapped row must be a JSON object' using errcode = '22023';
+  end if;
+
+  select * into batch from public.import_batches where id = target_batch_id for share;
+  if not found or batch.status <> 'validating' or batch.uploaded_by <> (select auth.uid()) then
+    raise exception 'Import batch is not available for validation' using errcode = '42501';
+  end if;
+  if not (
+    (batch.import_type = 'students' and (
+      (select private.has_permission('institution.student_import.manage', batch.institution_id))
+      or (select private.has_permission('department.student_import.manage', batch.institution_id, batch.department_id))
+    ))
+    or (batch.import_type = 'course_registrations' and (
+      (select private.has_permission('institution.registration_import.manage', batch.institution_id))
+      or (select private.has_permission('department.registration_import.manage', batch.institution_id, batch.department_id))
+    ))
+  ) then
+    raise exception 'Not authorised for this import batch' using errcode = '42501';
+  end if;
+
+  select * into staged from public.import_batch_rows
+  where id = target_row_id and batch_id = target_batch_id
+  for update;
+  if not found or staged.row_status <> 'pending' then
+    raise exception 'Import row is missing or already validated' using errcode = '23514';
+  end if;
+
+  if coalesce(batch.import_options->>'mode', 'insert_only') <> 'insert_only' then
+    raise exception 'Only insert-only imports are enabled until update preview is implemented' using errcode = '22023';
+  end if;
+
+  if batch.import_type = 'students' then
+    if nullif(pg_catalog.btrim(mapped->>'matric_number'), '') is null
+      or (mapped->>'matric_number') !~ '^[A-Za-z0-9][A-Za-z0-9./_-]{1,39}
+ then
+      errors := errors || pg_catalog.jsonb_build_array('Invalid or missing matriculation number.');
+    end if;
+    if nullif(pg_catalog.btrim(mapped->>'first_name'), '') is null
+      or pg_catalog.char_length(pg_catalog.btrim(mapped->>'first_name')) > 100 then
+      errors := errors || pg_catalog.jsonb_build_array('First name is required and must be at most 100 characters.');
+    end if;
+    if nullif(pg_catalog.btrim(mapped->>'last_name'), '') is null
+      or pg_catalog.char_length(pg_catalog.btrim(mapped->>'last_name')) > 100 then
+      errors := errors || pg_catalog.jsonb_build_array('Last name is required and must be at most 100 characters.');
+    end if;
+    if nullif(pg_catalog.btrim(mapped->>'programme'), '') is null
+      or pg_catalog.char_length(pg_catalog.btrim(mapped->>'programme')) > 160 then
+      errors := errors || pg_catalog.jsonb_build_array('Programme is required and must be at most 160 characters.');
+    end if;
+    if nullif(pg_catalog.btrim(mapped->>'current_level'), '') is null
+      or pg_catalog.char_length(pg_catalog.btrim(mapped->>'current_level')) > 24
+      or (mapped->>'current_level') !~ '^[A-Za-z0-9][A-Za-z0-9 /-]*
+ then
+      errors := errors || pg_catalog.jsonb_build_array('Current level is required and has an invalid format.');
+    end if;
+    if coalesce(mapped->>'admission_year', '') !~ '^[0-9]{4}
+ then
+      errors := errors || pg_catalog.jsonb_build_array('Admission year must be a four-digit year.');
+    else
+      year_value := (mapped->>'admission_year')::integer;
+      if year_value < 1900 or year_value > 2200 then
+        errors := errors || pg_catalog.jsonb_build_array('Admission year must be between 1900 and 2200.');
+      end if;
+    end if;
+    student_status_value := coalesce(nullif(mapped->>'student_status', ''), 'active');
+    if student_status_value not in ('active', 'graduated', 'withdrawn', 'suspended', 'deferred') then
+      errors := errors || pg_catalog.jsonb_build_array('Student status is not supported.');
+    end if;
+    if pg_catalog.char_length(coalesce(mapped->>'middle_name', '')) > 100
+      or pg_catalog.char_length(coalesce(mapped->>'gender', '')) > 40 then
+      errors := errors || pg_catalog.jsonb_build_array('Middle name or gender exceeds the allowed length.');
+    end if;
+
+    select d.name, d.slug into department_name, department_slug
+    from public.departments d
+    where d.id = batch.department_id and d.institution_id = batch.institution_id;
+    if mapped ? 'department' and nullif(pg_catalog.btrim(mapped->>'department'), '') is not null
+      and pg_catalog.lower(pg_catalog.btrim(mapped->>'department')) not in
+        (pg_catalog.lower(department_name), pg_catalog.lower(department_slug)) then
+      errors := errors || pg_catalog.jsonb_build_array('Department does not match the selected import scope.');
+    end if;
+
+    select pg_catalog.count(*) into student_matches
+    from public.students s
+    where s.institution_id = batch.institution_id
+      and pg_catalog.lower(s.matric_number) = pg_catalog.lower(pg_catalog.btrim(mapped->>'matric_number'));
+    if student_matches > 0 then duplicate_found := true; end if;
+
+    if exists (
+      select 1 from public.import_batch_rows other
+      where other.batch_id = target_batch_id and other.id <> target_row_id
+        and other.mapped_data is not null
+        and pg_catalog.lower(pg_catalog.btrim(other.mapped_data->>'matric_number')) =
+            pg_catalog.lower(pg_catalog.btrim(mapped->>'matric_number'))
+    ) then duplicate_found := true; end if;
+
+  else
+    if nullif(pg_catalog.btrim(mapped->>'matric_number'), '') is null then
+      errors := errors || pg_catalog.jsonb_build_array('Matriculation number is required.');
+    end if;
+    if nullif(pg_catalog.btrim(mapped->>'course_code'), '') is null then
+      errors := errors || pg_catalog.jsonb_build_array('Course code is required.');
+    end if;
+    registration_status_value := coalesce(nullif(mapped->>'status', ''), 'registered');
+    if registration_status_value not in ('registered', 'dropped', 'withdrawn', 'cancelled') then
+      errors := errors || pg_catalog.jsonb_build_array('Registration status is not supported.');
+    end if;
+
+    if coalesce(batch.import_options->>'academic_session_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+
+      or coalesce(batch.import_options->>'semester_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+ then
+      errors := errors || pg_catalog.jsonb_build_array('A valid academic session and semester are required.');
+    else
+      session_uuid := (batch.import_options->>'academic_session_id')::uuid;
+      semester_uuid := (batch.import_options->>'semester_id')::uuid;
+      if not exists (
+        select 1 from public.academic_sessions s
+        where s.id = session_uuid and s.institution_id = batch.institution_id
+      ) then
+        errors := errors || pg_catalog.jsonb_build_array('Academic session does not belong to the selected institution.');
+      end if;
+      if not exists (
+        select 1 from public.semesters sm
+        where sm.id = semester_uuid and sm.academic_session_id = session_uuid
+          and sm.institution_id = batch.institution_id
+      ) then
+        errors := errors || pg_catalog.jsonb_build_array('Semester does not belong to the selected academic session.');
+      end if;
+    end if;
+
+    select pg_catalog.count(*), pg_catalog.min(s.id) into student_matches, student_uuid
+    from public.students s
+    where s.institution_id = batch.institution_id
+      and s.department_id = batch.department_id
+      and pg_catalog.lower(s.matric_number) = pg_catalog.lower(pg_catalog.btrim(mapped->>'matric_number'));
+    if student_matches <> 1 then
+      errors := errors || pg_catalog.jsonb_build_array('Matriculation number must resolve to exactly one student in this department.');
+    end if;
+
+    select pg_catalog.count(*), pg_catalog.min(c.id) into course_matches, course_uuid
+    from public.courses c
+    where c.institution_id = batch.institution_id
+      and c.department_id = batch.department_id
+      and pg_catalog.lower(c.course_code) = pg_catalog.lower(pg_catalog.btrim(mapped->>'course_code'))
+      and c.status = 'active';
+    if course_matches <> 1 then
+      errors := errors || pg_catalog.jsonb_build_array('Course code must resolve to exactly one active course in this department.');
+    end if;
+
+    if student_matches = 1 and course_matches = 1 and session_uuid is not null and semester_uuid is not null then
+      if exists (
+        select 1 from public.course_registrations cr
+        where cr.student_id = student_uuid and cr.course_id = course_uuid
+          and cr.academic_session_id = session_uuid and cr.semester_id = semester_uuid
+      ) then duplicate_found := true; end if;
+      if exists (
+        select 1 from public.import_batch_rows other
+        where other.batch_id = target_batch_id and other.id <> target_row_id
+          and other.mapped_data is not null
+          and pg_catalog.lower(pg_catalog.btrim(other.mapped_data->>'matric_number')) =
+              pg_catalog.lower(pg_catalog.btrim(mapped->>'matric_number'))
+          and pg_catalog.lower(pg_catalog.btrim(other.mapped_data->>'course_code')) =
+              pg_catalog.lower(pg_catalog.btrim(mapped->>'course_code'))
+      ) then duplicate_found := true; end if;
+      mapped := mapped || pg_catalog.jsonb_build_object(
+        'student_id', student_uuid, 'course_id', course_uuid,
+        'academic_session_id', session_uuid, 'semester_id', semester_uuid,
+        'status', registration_status_value
+      );
+    end if;
+  end if;
+
+  if duplicate_found then
+    errors := errors || pg_catalog.jsonb_build_array('Duplicate row or existing record detected; no record will be overwritten.');
+  end if;
+
+  update public.import_batch_rows
+  set mapped_data = mapped,
+      validation_errors = errors,
+      row_status = case when duplicate_found then 'duplicate'
+        when pg_catalog.jsonb_array_length(errors) > 0 then 'invalid' else 'valid' end
+  where id = target_row_id
+  returning * into staged;
+
+  return staged;
+end;
+$;
+revoke all on function private.validate_import_batch_row(uuid, uuid, jsonb) from public, anon;
+grant execute on function private.validate_import_batch_row(uuid, uuid, jsonb) to authenticated;
+
+create or replace function public.validate_import_batch_row(
+  target_batch_id uuid,
+  target_row_id uuid,
+  target_mapped_data jsonb
+)
+returns public.import_batch_rows
+language sql
+security invoker
+set search_path = ''
+as $
+  select private.validate_import_batch_row(target_batch_id, target_row_id, target_mapped_data);
+$;
+revoke all on function public.validate_import_batch_row(uuid, uuid, jsonb) from public, anon;
+grant execute on function public.validate_import_batch_row(uuid, uuid, jsonb) to authenticated;
+
+-- Commit is one PostgreSQL transaction. Unique constraints remain authoritative
+-- for races across independently validated batches; conflicts become skipped rows.
+create or replace function private.commit_import_batch(target_batch_id uuid)
+returns public.import_batches
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  batch public.import_batches%rowtype;
+  created_count integer := 0;
+  skipped_count integer := 0;
+  rejected_count integer := 0;
+  final_status text;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
+  select * into batch from public.import_batches where id = target_batch_id for update;
+  if not found or batch.status <> 'approved' then
+    raise exception 'Import batch is not approved for processing' using errcode = '23514';
+  end if;
+  if not (
+    (batch.import_type = 'students' and (
+      (select private.has_permission('institution.student_import.manage', batch.institution_id))
+      or (select private.has_permission('department.student_import.manage', batch.institution_id, batch.department_id))
+    ))
+    or (batch.import_type = 'course_registrations' and (
+      (select private.has_permission('institution.registration_import.manage', batch.institution_id))
+      or (select private.has_permission('department.registration_import.manage', batch.institution_id, batch.department_id))
+    ))
+  ) then
+    raise exception 'Not authorised to process this import batch' using errcode = '42501';
+  end if;
+
+  if coalesce(batch.import_options->>'mode', 'insert_only') <> 'insert_only' then
+    raise exception 'Only insert-only imports are enabled until update preview is implemented' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.import_batch_rows r where r.batch_id = target_batch_id and r.row_status = 'pending') then
+    raise exception 'Every row must be validated before processing' using errcode = '23514';
+  end if;
+
+  perform private.transition_import_batch(target_batch_id, 'processing');
+
+  if batch.import_type = 'students' then
+    with inserted as (
+      insert into public.students (
+        institution_id, department_id, matric_number, first_name, middle_name, last_name,
+        gender, programme, current_level, admission_year, student_status
+      )
+      select batch.institution_id, batch.department_id,
+        pg_catalog.btrim(r.mapped_data->>'matric_number'),
+        pg_catalog.btrim(r.mapped_data->>'first_name'),
+        nullif(pg_catalog.btrim(r.mapped_data->>'middle_name'), ''),
+        pg_catalog.btrim(r.mapped_data->>'last_name'),
+        nullif(pg_catalog.btrim(r.mapped_data->>'gender'), ''),
+        pg_catalog.btrim(r.mapped_data->>'programme'),
+        pg_catalog.btrim(r.mapped_data->>'current_level'),
+        (r.mapped_data->>'admission_year')::smallint,
+        coalesce(nullif(r.mapped_data->>'student_status', ''), 'active')
+      from public.import_batch_rows r
+      where r.batch_id = target_batch_id and r.row_status = 'valid'
+      order by r.row_number
+      on conflict do nothing
+      returning id, pg_catalog.lower(matric_number) as matric_key
+    )
+    update public.import_batch_rows r
+    set row_status = 'created', target_record_id = i.id
+    from inserted i
+    where r.batch_id = target_batch_id and r.row_status = 'valid'
+      and pg_catalog.lower(r.mapped_data->>'matric_number') = i.matric_key;
+
+    update public.import_batch_rows r
+    set row_status = 'skipped', target_record_id = s.id
+    from public.students s
+    where r.batch_id = target_batch_id and r.row_status = 'valid'
+      and s.institution_id = batch.institution_id
+      and pg_catalog.lower(s.matric_number) = pg_catalog.lower(r.mapped_data->>'matric_number');
+  else
+    with inserted as (
+      insert into public.course_registrations (
+        institution_id, department_id, student_id, course_id,
+        academic_session_id, semester_id, status, import_batch_id, created_by, updated_by
+      )
+      select batch.institution_id, batch.department_id,
+        (r.mapped_data->>'student_id')::uuid, (r.mapped_data->>'course_id')::uuid,
+        (r.mapped_data->>'academic_session_id')::uuid, (r.mapped_data->>'semester_id')::uuid,
+        coalesce(nullif(r.mapped_data->>'status', ''), 'registered'),
+        target_batch_id, (select auth.uid()), (select auth.uid())
+      from public.import_batch_rows r
+      where r.batch_id = target_batch_id and r.row_status = 'valid'
+      order by r.row_number
+      on conflict do nothing
+      returning id, student_id, course_id, academic_session_id, semester_id
+    )
+    update public.import_batch_rows r
+    set row_status = 'created', target_record_id = i.id
+    from inserted i
+    where r.batch_id = target_batch_id and r.row_status = 'valid'
+      and (r.mapped_data->>'student_id')::uuid = i.student_id
+      and (r.mapped_data->>'course_id')::uuid = i.course_id
+      and (r.mapped_data->>'academic_session_id')::uuid = i.academic_session_id
+      and (r.mapped_data->>'semester_id')::uuid = i.semester_id;
+
+    update public.import_batch_rows r
+    set row_status = 'skipped', target_record_id = cr.id
+    from public.course_registrations cr
+    where r.batch_id = target_batch_id and r.row_status = 'valid'
+      and cr.student_id = (r.mapped_data->>'student_id')::uuid
+      and cr.course_id = (r.mapped_data->>'course_id')::uuid
+      and cr.academic_session_id = (r.mapped_data->>'academic_session_id')::uuid
+      and cr.semester_id = (r.mapped_data->>'semester_id')::uuid;
+  end if;
+
+  select pg_catalog.count(*) filter (where row_status = 'created'),
+         pg_catalog.count(*) filter (where row_status = 'skipped'),
+         pg_catalog.count(*) filter (where row_status in ('invalid', 'duplicate'))
+  into created_count, skipped_count, rejected_count
+  from public.import_batch_rows where batch_id = target_batch_id;
+
+  final_status := case when skipped_count + rejected_count > 0
+    then 'completed_with_errors' else 'completed' end;
+
+  update public.import_batches
+  set created_rows = created_count,
+      updated_rows = 0,
+      skipped_rows = skipped_count,
+      rejected_rows = rejected_count
+  where id = target_batch_id;
+
+  perform private.transition_import_batch(target_batch_id, final_status);
+  select * into batch from public.import_batches where id = target_batch_id;
+  return batch;
+end;
+$;
+revoke all on function private.commit_import_batch(uuid) from public, anon;
+grant execute on function private.commit_import_batch(uuid) to authenticated;
+
+create or replace function public.commit_import_batch(target_batch_id uuid)
+returns public.import_batches
+language sql
+security invoker
+set search_path = ''
+as $
+  select private.commit_import_batch(target_batch_id);
+$;
+revoke all on function public.commit_import_batch(uuid) from public, anon;
+grant execute on function public.commit_import_batch(uuid) to authenticated;
+
 commit;
