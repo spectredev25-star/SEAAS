@@ -14,7 +14,7 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
   ]);
   const departments = departmentResult.data ?? [];
   const institutions = institutionResult.data ?? [];
-  const manageable = institutions.filter((item) => canAccessPermission(identity.memberships, PERMISSIONS.institutionDepartmentsManage, item.id));
+  const manageable = institutions.filter((item) => canAccessPermission(identity.memberships, PERMISSIONS.institutionDepartmentsManage, { institutionId: item.id }));
   return <>
     <AcademicHeading title="Departments" description="Create and maintain departments within their existing institution. Institutional ownership cannot be changed through ordinary edits." />
     <AcademicNotice saved={params.saved} error={params.error} />
