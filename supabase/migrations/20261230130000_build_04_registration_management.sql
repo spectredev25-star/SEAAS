@@ -1082,7 +1082,7 @@ begin
     raise exception 'Not authorised for this import batch' using errcode = '42501';
   end if;
 
-  if coalesce(batch.import_options->>'expected_rows', '') !~ '^[0-9]{1,5}' then
+  if coalesce(batch.import_options->>'expected_rows', '') !~ ('^[0-9]{1,5}' || pg_catalog.chr(36)) then
     raise exception 'Expected row count is missing or invalid' using errcode = '22023';
   end if;
   expected_rows := (batch.import_options->>'expected_rows')::integer;
@@ -1094,9 +1094,11 @@ begin
     where nullif(item.value->>'row_number', '') is null
       or pg_catalog.jsonb_typeof(item.value->'raw_data') <> 'object'
       or pg_catalog.pg_column_size(item.value->'raw_data') > 32768
-      or (item.value->>'row_number') !~ '^[0-9]{1,5}'
-      or (item.value->>'row_number')::integer < 1
-      or (item.value->>'row_number')::integer > expected_rows
+      or case
+        when (item.value->>'row_number') ~ ('^[0-9]{1,5}' || pg_catalog.chr(36))
+          then (item.value->>'row_number')::integer < 1 or (item.value->>'row_number')::integer > expected_rows
+        else true
+      end
   ) then
     raise exception 'Every staged row requires a valid row number and JSON object no larger than 32 KiB' using errcode = '22023';
   end if;
