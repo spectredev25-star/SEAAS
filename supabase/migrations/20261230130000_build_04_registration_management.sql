@@ -1429,4 +1429,80 @@ $search$;
 revoke all on function public.search_course_registrations(uuid, uuid, text, uuid, uuid, text, integer, integer) from public, anon;
 grant execute on function public.search_course_registrations(uuid, uuid, text, uuid, uuid, text, integer, integer) to authenticated;
 
+
+create or replace function public.get_import_audit_history(
+  target_batch_id uuid,
+  target_limit integer default 50,
+  target_offset integer default 0
+)
+returns table (
+  audit_id uuid,
+  action text,
+  entity text,
+  record_id uuid,
+  actor_id uuid,
+  actor_name text,
+  created_at timestamptz,
+  changed_fields text[],
+  status_change text
+)
+language plpgsql
+security definer
+set search_path = ''
+as $audit$
+declare
+  batch public.import_batches%rowtype;
+begin
+  select * into batch from public.import_batches where id = target_batch_id;
+  if not found then
+    raise exception 'Import batch not found' using errcode = 'P0002';
+  end if;
+
+  if not (
+    (batch.import_type = 'students' and (
+      (select private.has_permission('institution.student_import.manage', batch.institution_id))
+      or (select private.has_permission('department.student_import.manage', batch.institution_id, batch.department_id))
+    ))
+    or (batch.import_type = 'course_registrations' and (
+      (select private.has_permission('institution.registration_import.manage', batch.institution_id))
+      or (select private.has_permission('department.registration_import.manage', batch.institution_id, batch.department_id))
+    ))
+    or (select private.has_permission('department.import_history.read', batch.institution_id, batch.department_id))
+  ) then
+    raise exception 'Not authorised to read this import history' using errcode = '42501';
+  end if;
+
+  return query
+  select
+    audit.id,
+    audit.action,
+    audit.entity,
+    audit.record_id,
+    audit.actor_id,
+    coalesce(profile.full_name, 'Unknown'),
+    audit.created_at,
+    audit.changed_fields,
+    audit.status_change
+  from private.import_audit_log audit
+  left join public.profiles profile on profile.id = audit.actor_id
+  where audit.institution_id = batch.institution_id
+    and audit.department_id = batch.department_id
+    and (
+      (audit.entity in ('import_batches', 'import_approvals') and audit.record_id = batch.id)
+      or (
+        audit.entity = 'course_registrations'
+        and exists (
+          select 1 from public.course_registrations registration
+          where registration.id = audit.record_id and registration.import_batch_id = batch.id
+        )
+      )
+    )
+  order by audit.created_at desc
+  limit greatest(1, least(coalesce(target_limit, 50), 100))
+  offset greatest(0, least(coalesce(target_offset, 0), 100000));
+end;
+$audit$;
+revoke all on function public.get_import_audit_history(uuid, integer, integer) from public, anon;
+grant execute on function public.get_import_audit_history(uuid, integer, integer) to authenticated;
+
 commit;
