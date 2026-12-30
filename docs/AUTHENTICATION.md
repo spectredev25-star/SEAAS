@@ -83,6 +83,68 @@ There is deliberately no public sign-up route and no public privileged invitatio
    - inserts the appropriate `user_memberships` row with `membership_status = 'active'` and the matching seeded role ID.
 7. Verify that the user can sign in and that their membership is visible. Never accept a role code, user ID, institution ID or department ID from the invited user as proof of authority.
 
+A trusted operator should perform profile activation and membership creation in one transaction. Replace the UUID placeholders with values obtained from the trusted Auth user and institution records. Use \`NULL\` for platform-wide scope or for the department of an institution administrator.
+
+\`\`\`sql
+begin;
+
+do $provision$
+declare
+  v_user_id uuid := 'REPLACE_WITH_VERIFIED_AUTH_USER_UUID';
+  v_institution_id uuid := 'REPLACE_WITH_INSTITUTION_UUID';
+  v_department_id uuid := 'REPLACE_WITH_DEPARTMENT_UUID';
+  v_role_code text := 'department_admin';
+  v_role_id uuid;
+begin
+  if not exists (
+    select 1 from auth.users
+    where id = v_user_id and email_confirmed_at is not null
+  ) then
+    raise exception 'User does not exist or email is not verified';
+  end if;
+
+  select id into v_role_id from public.roles where code = v_role_code;
+  if v_role_id is null then
+    raise exception 'Unsupported role';
+  end if;
+
+  if v_role_code <> 'platform_admin' and not exists (
+    select 1 from public.institutions
+    where id = v_institution_id and status = 'active'
+  ) then
+    raise exception 'Institution is missing or inactive';
+  end if;
+
+  if v_department_id is not null and not exists (
+    select 1 from public.departments
+    where id = v_department_id
+      and institution_id = v_institution_id
+      and status = 'active'
+  ) then
+    raise exception 'Department is missing, inactive, or belongs to another institution';
+  end if;
+
+  update public.profiles
+  set account_status = 'active'
+  where id = v_user_id and account_status in ('pending', 'active');
+
+  if not found then
+    raise exception 'Profile is missing or cannot be activated';
+  end if;
+
+  insert into public.user_memberships (
+    user_id, institution_id, department_id, role_id, membership_status
+  ) values (
+    v_user_id, v_institution_id, v_department_id, v_role_id, 'active'
+  );
+end;
+$provision$;
+
+commit;
+\`\`\`
+
+The membership-scope trigger and unique index reject invalid scope and duplicate active assignments. If any check or insert fails, the transaction must be rolled back; do not split profile activation and membership insertion into separate commits.
+
 Role and membership tables have no authenticated write policy or grant. Do not add browser-side provisioning. A future administrative provisioning interface must use a server-only Admin API client or narrowly scoped database procedure, verify the acting administrator's own permission and scope, validate every target, and execute changes transactionally.
 
 No real administrator, institution or department has been seeded by this build.
