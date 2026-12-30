@@ -2,4 +2,55 @@
 
 **Smart Examination Access and Assessment System**
 
-Project foundation is being established. See the architecture documentation as the initial implementation lands.
+SEAAS is a security-conscious examination access and assessment platform foundation for higher education. The first implementation is department-first while preserving an architecture that can later support multiple departments and institutions.
+
+> **Current milestone: Build 01 — Project Foundation & Architecture.** This release contains the application shell and engineering foundations only. It does not process real student or examination data.
+
+## Stack
+
+- Next.js App Router
+- React
+- TypeScript (strict)
+- Tailwind CSS v4
+- Supabase SSR clients and PostgreSQL type foundation
+- pnpm
+- Vitest and Playwright
+- GitHub Actions
+
+## Requirements
+
+- Node.js 22 LTS or newer supported LTS
+- pnpm 10.26.1 (Corepack or pnpm installer)
+
+## Local setup
+
+1. Clone this repository.
+2. Enable/install pnpm 10.26.1.
+3. Install dependencies with `pnpm install --frozen-lockfile`.
+4. Copy `.env.example` to `.env.local` if/when a Supabase project is connected.
+5. Run `pnpm dev`.
+
+The initial page does not require Supabase credentials. Supabase environment values are required only when a client factory is called.
+
+## Quality checks
+
+- `pnpm typecheck`
+- `pnpm lint`
+- `pnpm test`
+- `pnpm build`
+- `pnpm test:e2e` (requires Playwright Chromium)
+
+GitHub Actions runs typechecking, linting, unit/component tests, production build, dependency audit, and a browser shell test.
+
+## Environment
+
+See `.env.example`. Only public Supabase connection values are defined. Never expose a service-role or secret key through a `NEXT_PUBLIC_*` variable.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Security baseline](docs/SECURITY.md)
+
+## Scope
+
+Authentication, roles, institution/department management, student/course data, examination eligibility, OCR, attendance, script tracking, grading, analytics, and database tables are intentionally deferred to later approved builds.
