@@ -292,6 +292,61 @@ with check (
   )
 );
 
+
+create unique index import_batches_checksum_scope_unique
+  on public.import_batches(institution_id, department_id, import_type, source_sha256);
+
+create or replace function private.validate_course_registration()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+declare
+  student_state text;
+  course_state text;
+  batch_type text;
+  batch_state text;
+begin
+  select s.student_status into student_state
+  from public.students s
+  where s.id = new.student_id
+    and s.institution_id = new.institution_id
+    and s.department_id = new.department_id;
+  if not found or student_state <> 'active' then
+    raise exception 'Course registration requires an active student in the selected department'
+      using errcode = '23514';
+  end if;
+
+  select c.status into course_state
+  from public.courses c
+  where c.id = new.course_id
+    and c.institution_id = new.institution_id
+    and c.department_id = new.department_id;
+  if not found or course_state <> 'active' then
+    raise exception 'Course registration requires an active course in the selected department'
+      using errcode = '23514';
+  end if;
+
+  if new.import_batch_id is not null then
+    select b.import_type, b.status into batch_type, batch_state
+    from public.import_batches b
+    where b.id = new.import_batch_id
+      and b.institution_id = new.institution_id
+      and b.department_id = new.department_id;
+    if not found or batch_type <> 'course_registrations' or batch_state <> 'processing' then
+      raise exception 'Course registration import batch is not approved for processing'
+        using errcode = '23514';
+    end if;
+  end if;
+
+  return new;
+end;
+$;
+revoke all on function private.validate_course_registration() from public, anon, authenticated;
+create trigger course_registrations_validate_references
+before insert on public.course_registrations
+for each row execute function private.validate_course_registration();
+
 -- No deletes: imported and manually managed registrations remain auditable.
 revoke all on table public.import_batches, public.import_batch_rows, public.import_approvals,
   public.import_mapping_templates, public.course_registrations from anon, authenticated;
