@@ -226,6 +226,16 @@ on public.import_batch_rows for select to authenticated
 using (exists (
   select 1 from public.import_batches b
   where b.id = batch_id
+    and (
+      (b.import_type = 'students' and (
+        (select private.has_permission('institution.student_import.manage', b.institution_id))
+        or (select private.has_permission('department.student_import.manage', b.institution_id, b.department_id))
+      ))
+      or (b.import_type = 'course_registrations' and (
+        (select private.has_permission('institution.registration_import.manage', b.institution_id))
+        or (select private.has_permission('department.registration_import.manage', b.institution_id, b.department_id))
+      ))
+    )
 ));
 create policy import_batch_rows_insert_scoped
 on public.import_batch_rows for insert to authenticated
