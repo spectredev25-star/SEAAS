@@ -740,6 +740,14 @@ export type Database = {
           status_reason: string | null; updated_at: string;
         }[]
       }
+
+      get_import_audit_history: {
+        Args: { target_batch_id: string; target_limit?: number; target_offset?: number }
+        Returns: {
+          audit_id: string; action: string; entity: string; record_id: string; actor_id: string;
+          actor_name: string; created_at: string; changed_fields: string[]; status_change: string | null;
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
