@@ -88,6 +88,34 @@ create table public.import_batch_rows (
 create index import_batch_rows_batch_status_idx
   on public.import_batch_rows(batch_id, row_status, row_number);
 
+
+create or replace function private.guard_import_batch_row_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  existing_rows integer;
+begin
+  if pg_catalog.pg_column_size(new.raw_data) > 32768
+    or (new.mapped_data is not null and pg_catalog.pg_column_size(new.mapped_data) > 32768) then
+    raise exception 'An import row exceeds the 32 KiB row limit' using errcode = '22001';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(0, pg_catalog.hashtext(new.batch_id::text));
+  select pg_catalog.count(*) into existing_rows
+  from public.import_batch_rows r where r.batch_id = new.batch_id;
+  if existing_rows >= 25000 then
+    raise exception 'An import batch cannot exceed 25,000 rows' using errcode = '22023';
+  end if;
+  return new;
+end;
+$;
+revoke all on function private.guard_import_batch_row_insert() from public, anon, authenticated;
+create trigger import_batch_rows_bound_size
+before insert on public.import_batch_rows
+for each row execute function private.guard_import_batch_row_insert();
+
 create table public.import_approvals (
   id uuid primary key default gen_random_uuid(),
   batch_id uuid not null references public.import_batches(id) on delete restrict,
@@ -941,7 +969,7 @@ begin
       end if;
     end if;
 
-    select pg_catalog.count(*), pg_catalog.min(s.id) into student_matches, student_uuid
+    select pg_catalog.count(*), (pg_catalog.array_agg(s.id))[1] into student_matches, student_uuid
     from public.students s
     where s.institution_id = batch.institution_id
       and s.department_id = batch.department_id
@@ -950,7 +978,7 @@ begin
       errors := errors || pg_catalog.jsonb_build_array('Matriculation number must resolve to exactly one student in this department.');
     end if;
 
-    select pg_catalog.count(*), pg_catalog.min(c.id) into course_matches, course_uuid
+    select pg_catalog.count(*), (pg_catalog.array_agg(c.id))[1] into course_matches, course_uuid
     from public.courses c
     where c.institution_id = batch.institution_id
       and c.department_id = batch.department_id
