@@ -24,7 +24,7 @@ const secretPatterns = [
   /sb_secret_[A-Za-z0-9_-]{8,}/,
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /(?:SUPABASE_)?SERVICE_ROLE_KEY\s*[:=]\s*[^\s"'#]{8,}/i,
-  new RegExp("SUPABASE_" + "SECRET_KEY" + "\\s*[:=]\\s*[^\\s"'#]{8,}", "i"),
+  new RegExp("SUPABASE_" + "SECRET_KEY" + "\\s*[:=]\\s*[^\\s#]{8,}", "i"),
   /NEXT_PUBLIC_[A-Z0-9_]*(?:SERVICE|SECRET|PRIVATE|ADMIN)_KEY\s*[:=]/i,
   new RegExp("SUPABASE_" + "SERVICE_ROLE_KEY|SUPABASE_" + "SECRET_KEY", "i"),
 ];
