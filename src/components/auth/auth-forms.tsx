@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import {
   requestPasswordResetAction,
   signInAction,
+  setInvitePasswordAction,
   updatePasswordAction,
   type AuthActionState,
 } from "@/lib/auth/actions";
@@ -74,6 +75,27 @@ export function UpdatePasswordForm() {
       </div>
       <button className="w-full rounded-lg bg-orange-500 px-4 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-orange-400 disabled:opacity-60" type="submit" disabled={pending}>
         {pending ? "Updating password…" : "Set new password"}
+      </button>
+      <ActionMessage state={state} />
+    </form>
+  );
+}
+
+
+export function AcceptInviteForm() {
+  const [state, action, pending] = useActionState(setInvitePasswordAction, initialState);
+  return (
+    <form action={action} className="space-y-5">
+      <div>
+        <label className={labelClass} htmlFor="password">Create password</label>
+        <input className={fieldClass} id="password" name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />
+      </div>
+      <div>
+        <label className={labelClass} htmlFor="confirmPassword">Confirm password</label>
+        <input className={fieldClass} id="confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />
+      </div>
+      <button className="w-full rounded-lg bg-orange-500 px-4 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-orange-400 disabled:opacity-60" type="submit" disabled={pending}>
+        {pending ? "Setting password…" : "Set password and continue"}
       </button>
       <ActionMessage state={state} />
     </form>
