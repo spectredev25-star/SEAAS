@@ -892,7 +892,7 @@ select public.validate_import_batch_rows(
 select public.transition_import_batch(
   '90000000-0000-4000-8000-000000000001', 'awaiting_approval', 1, 1, 0, 0
 );
-select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
 do $build04$
 begin
   begin
