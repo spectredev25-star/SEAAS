@@ -528,4 +528,185 @@ comment on table public.import_approvals is 'Append-only decisions recorded for 
 comment on table public.import_mapping_templates is 'Institution- and department-scoped import column mapping templates.';
 comment on table public.course_registrations is 'Department-scoped course registrations; no examination eligibility logic is implemented.';
 
+
+create or replace function private.guard_course_registration_reason()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if tg_op = 'INSERT' then
+    if new.import_batch_id is null and nullif(pg_catalog.btrim(new.status_reason), '') is null then
+      raise exception 'A reason is required for manual course registration'
+        using errcode = '23514';
+    end if;
+  elsif new.status is distinct from old.status
+    and nullif(pg_catalog.btrim(new.status_reason), '') is null then
+    raise exception 'A reason is required when changing registration status'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$;
+revoke all on function private.guard_course_registration_reason() from public, anon, authenticated;
+create trigger course_registrations_reason_required
+before insert or update on public.course_registrations
+for each row execute function private.guard_course_registration_reason();
+
+-- Import source files live in a private bucket. The path binds each object to
+-- the institution, department and already-created batch; no public URLs.
+do $
+begin
+  if to_regclass('storage.buckets') is not null and to_regclass('storage.objects') is not null then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values (
+      'academic-imports', 'academic-imports', false, 10485760,
+      array['text/csv', 'application/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+    )
+    on conflict (id) do update set
+      public = false,
+      file_size_limit = 10485760,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+    execute 'create policy academic_imports_select_scoped on storage.objects
+      for select to authenticated using (
+        bucket_id = ''academic-imports''
+        and exists (
+          select 1 from public.import_batches b
+          where b.id::text = (storage.foldername(name))[3]
+            and b.institution_id::text = (storage.foldername(name))[1]
+            and b.department_id::text = (storage.foldername(name))[2]
+            and (
+              b.uploaded_by = (select auth.uid())
+              or (select private.has_permission(''department.import_history.read'', b.institution_id, b.department_id))
+              or (b.import_type = ''students'' and (
+                (select private.has_permission(''institution.student_import.manage'', b.institution_id))
+                or (select private.has_permission(''department.student_import.manage'', b.institution_id, b.department_id))
+              ))
+              or (b.import_type = ''course_registrations'' and (
+                (select private.has_permission(''institution.registration_import.manage'', b.institution_id))
+                or (select private.has_permission(''department.registration_import.manage'', b.institution_id, b.department_id))
+              ))
+            )
+        )
+      )';
+    execute 'create policy academic_imports_insert_scoped on storage.objects
+      for insert to authenticated with check (
+        bucket_id = ''academic-imports''
+        and exists (
+          select 1 from public.import_batches b
+          where b.id::text = (storage.foldername(name))[3]
+            and b.institution_id::text = (storage.foldername(name))[1]
+            and b.department_id::text = (storage.foldername(name))[2]
+            and b.uploaded_by = (select auth.uid())
+            and b.status = ''uploaded''
+            and (
+              (b.import_type = ''students'' and (
+                (select private.has_permission(''institution.student_import.manage'', b.institution_id))
+                or (select private.has_permission(''department.student_import.manage'', b.institution_id, b.department_id))
+              ))
+              or (b.import_type = ''course_registrations'' and (
+                (select private.has_permission(''institution.registration_import.manage'', b.institution_id))
+                or (select private.has_permission(''department.registration_import.manage'', b.institution_id, b.department_id))
+              ))
+            )
+        )
+      )';
+  end if;
+end;
+$;
+
+-- Append-only metadata audit. No student field values, source-file contents,
+-- or registration reason text are copied into this log.
+create table private.import_audit_log (
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid references auth.users(id) on delete set null,
+  action text not null,
+  entity text not null check (entity in ('import_batches', 'import_approvals', 'course_registrations')),
+  record_id uuid not null,
+  institution_id uuid not null,
+  department_id uuid not null,
+  changed_fields text[] not null default '{}',
+  status_change text,
+  created_at timestamptz not null default now()
+);
+alter table private.import_audit_log enable row level security;
+create policy import_audit_log_deny_client_access
+on private.import_audit_log for all to anon, authenticated
+using (false) with check (false);
+revoke all on table private.import_audit_log from public, anon, authenticated;
+
+create or replace function private.audit_build04_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  entity_name text := tg_table_name;
+  record_uuid uuid;
+  institution_uuid uuid;
+  department_uuid uuid;
+  changed text[] := '{}';
+  status_value text;
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'Build 04 records cannot be deleted' using errcode = '23514';
+  end if;
+
+  if tg_table_name = 'import_batches' then
+    record_uuid := new.id;
+    institution_uuid := new.institution_id;
+    department_uuid := new.department_id;
+    if tg_op = 'INSERT' then changed := array['created']; else
+      if new.status is distinct from old.status then
+        changed := array_append(changed, 'status');
+        status_value := old.status || ' -> ' || new.status;
+      end if;
+      if new.total_rows is distinct from old.total_rows then changed := array_append(changed, 'total_rows'); end if;
+      if new.valid_rows is distinct from old.valid_rows then changed := array_append(changed, 'valid_rows'); end if;
+      if new.invalid_rows is distinct from old.invalid_rows then changed := array_append(changed, 'invalid_rows'); end if;
+      if new.duplicate_rows is distinct from old.duplicate_rows then changed := array_append(changed, 'duplicate_rows'); end if;
+    end if;
+  elsif tg_table_name = 'import_approvals' then
+    select b.id, b.institution_id, b.department_id
+      into record_uuid, institution_uuid, department_uuid
+      from public.import_batches b where b.id = new.batch_id;
+    changed := array['decision', 'decision_reason'];
+    status_value := new.decision;
+  else
+    record_uuid := new.id;
+    institution_uuid := new.institution_id;
+    department_uuid := new.department_id;
+    if tg_op = 'INSERT' then changed := array['created', 'status']; status_value := new.status;
+    elsif new.status is distinct from old.status then
+      changed := array['status'];
+      status_value := old.status || ' -> ' || new.status;
+    else
+      changed := array['updated'];
+    end if;
+  end if;
+
+  insert into private.import_audit_log(
+    actor_id, action, entity, record_id, institution_id, department_id, changed_fields, status_change
+  ) values (
+    (select auth.uid()), lower(tg_op), entity_name, record_uuid, institution_uuid, department_uuid, changed, status_value
+  );
+  return new;
+end;
+$;
+revoke all on function private.audit_build04_change() from public, anon, authenticated;
+
+create trigger import_batches_audit
+after insert or update or delete on public.import_batches
+for each row execute function private.audit_build04_change();
+create trigger import_approvals_audit
+after insert or update or delete on public.import_approvals
+for each row execute function private.audit_build04_change();
+create trigger course_registrations_audit
+after insert or update or delete on public.course_registrations
+for each row execute function private.audit_build04_change();
+
+comment on table private.import_audit_log is 'Append-only Build 04 audit metadata; excludes imported student values and file contents.';
+
 commit;
