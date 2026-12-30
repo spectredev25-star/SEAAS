@@ -20,7 +20,11 @@ export async function GET(request: NextRequest) {
 
   // Each email flow has a fixed destination. Never accept a redirect target
   // supplied by the email URL or request query.
-  const destination = type === "recovery" ? "/reset-password" : "/auth/verified";
+  const destination = type === "recovery"
+    ? "/reset-password"
+    : type === "invite"
+      ? "/accept-invite"
+      : "/auth/verified";
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({
     token_hash: tokenHash,
