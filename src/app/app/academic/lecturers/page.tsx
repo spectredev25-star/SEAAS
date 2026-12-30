@@ -29,7 +29,7 @@ export default async function LecturerAssignmentsPage({ searchParams }: { search
     const scopedDepartments = manageableDepartments.filter((d) => d.institution_id === institutionId);
     const isInstitutionAdmin = canAccessPermission(identity.memberships, PERMISSIONS.institutionLecturersAssign, institutionId);
     if (isInstitutionAdmin) {
-      const result = await supabase.rpc("list_assignable_lecturers", { target_institution_id: institutionId, target_department_id: null });
+      const result = await supabase.rpc("list_assignable_lecturers", { target_institution_id: institutionId });
       return result.data ?? [];
     }
     const results = await Promise.all(scopedDepartments.map((d) =>
