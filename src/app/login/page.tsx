@@ -15,7 +15,7 @@ export default async function LoginPage() {
     <AuthPanel
       title="Sign in to SEAAS"
       description="Use the account credentials provided by your institution. Access is limited by your verified membership and assigned permissions."
-      footer={<>Need assistance? Contact your institution's authorised SEAAS administrator.</>}
+      footer={<>Need assistance? Contact your institution’s authorised SEAAS administrator.</>}
     >
       <LoginForm />
     </AuthPanel>
