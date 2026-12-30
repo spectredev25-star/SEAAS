@@ -39,10 +39,23 @@ describe("scoped permission evaluation", () => {
   it("allows institution administrators within their institution only", () => {
     const institutionAdmin: MembershipGrant = {
       roleCode: "institution_admin", institutionId: "institution-a", departmentId: null,
-      permissions: [PERMISSIONS.institutionDepartmentsManage],
+      permissions: [PERMISSIONS.institutionDepartmentsManage, PERMISSIONS.departmentReportsRead],
     };
     expect(canAccessPermission([institutionAdmin], PERMISSIONS.institutionDepartmentsManage, { institutionId: "institution-a", departmentId: "department-a" })).toBe(true);
     expect(canAccessPermission([institutionAdmin], PERMISSIONS.institutionDepartmentsManage, { institutionId: "institution-b", departmentId: "department-a" })).toBe(false);
+    expect(canAccessPermission([institutionAdmin], PERMISSIONS.departmentReportsRead, { institutionId: "institution-a", departmentId: "department-a" })).toBe(false);
+  });
+  it("does not grant course, examination, assessment or student access before resource assignments exist", () => {
+    const coordinator: MembershipGrant = {
+      roleCode: "course_coordinator", institutionId: "institution-a", departmentId: "department-a",
+      permissions: [PERMISSIONS.courseAssessmentConfigure],
+    };
+    expect(canAccessPermission([coordinator], PERMISSIONS.courseAssessmentConfigure, {
+      institutionId: "institution-a", departmentId: "department-a",
+    })).toBe(false);
+    expect(canAccessPermission([lecturer], PERMISSIONS.examinationIdentityVerify, {
+      institutionId: "institution-a", departmentId: "department-a",
+    })).toBe(false);
   });
   it("supports multiple memberships without merging their scopes", () => {
     const otherDepartment: MembershipGrant = { ...departmentAdmin, departmentId: "department-b" };
