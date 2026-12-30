@@ -443,9 +443,23 @@ begin
   if (select count(*) from storage.objects where bucket_id = 'student-photos') <> 1 then
     raise exception 'Department administrator can enumerate another department photo';
   end if;
-  if has_table_privilege(current_user, 'storage.objects', 'INSERT') then
-    raise exception 'Authenticated clients can bypass the validated photo upload Edge Function';
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'storage' and tablename = 'objects'
+      and policyname = 'student_photos_deny_direct_insert'
+      and permissive = 'RESTRICTIVE' and cmd = 'INSERT'
+  ) then
+    raise exception 'Restrictive direct-upload denial policy is missing';
   end if;
+  begin
+    insert into storage.objects (bucket_id, name, metadata) values (
+      'student-photos',
+      '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/direct.webp',
+      '{"mimetype":"image/webp","size":1024}'
+    );
+    raise exception 'Authenticated client bypassed validated photo upload Edge Function';
+  exception when insufficient_privilege then null;
+  end;
   begin
     update public.students
     set photo_path = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000002/70000000-0000-4000-8000-000000000002/avatar.webp'
