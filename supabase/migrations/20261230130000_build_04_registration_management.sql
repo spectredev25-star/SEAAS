@@ -299,7 +299,228 @@ grant select on public.import_batches, public.import_batch_rows, public.import_a
   public.import_mapping_templates, public.course_registrations to authenticated;
 grant insert on public.import_batches, public.import_batch_rows, public.import_approvals,
   public.import_mapping_templates, public.course_registrations to authenticated;
-grant update on public.import_mapping_templates, public.course_registrations to authenticated;
+grant update (template_name, column_mapping) on public.import_mapping_templates to authenticated;
+grant update (status, status_reason, updated_by) on public.course_registrations to authenticated;
+
+-- Batch lifecycle and approvals are changed only through narrowly scoped RPCs.
+revoke insert on public.import_approvals from authenticated;
+
+create or replace function private.guard_build04_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  new.updated_at := pg_catalog.now();
+  return new;
+end;
+$;
+revoke all on function private.guard_build04_updated_at() from public, anon, authenticated;
+
+create trigger import_batches_set_updated_at
+before update on public.import_batches
+for each row execute function private.guard_build04_updated_at();
+create trigger import_batch_rows_set_updated_at
+before update on public.import_batch_rows
+for each row execute function private.guard_build04_updated_at();
+create trigger import_mapping_templates_set_updated_at
+before update on public.import_mapping_templates
+for each row execute function private.guard_build04_updated_at();
+create trigger course_registrations_set_updated_at
+before update on public.course_registrations
+for each row execute function private.guard_build04_updated_at();
+
+create or replace function private.guard_course_registration_immutable()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.id is distinct from old.id
+    or new.institution_id is distinct from old.institution_id
+    or new.department_id is distinct from old.department_id
+    or new.student_id is distinct from old.student_id
+    or new.course_id is distinct from old.course_id
+    or new.academic_session_id is distinct from old.academic_session_id
+    or new.semester_id is distinct from old.semester_id
+    or new.import_batch_id is distinct from old.import_batch_id
+    or new.created_by is distinct from old.created_by
+    or new.created_at is distinct from old.created_at then
+    raise exception 'Course registration identity and scope are immutable'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$;
+revoke all on function private.guard_course_registration_immutable() from public, anon, authenticated;
+create trigger course_registrations_immutable_scope
+before update on public.course_registrations
+for each row execute function private.guard_course_registration_immutable();
+
+create or replace function private.transition_import_batch(
+  target_batch_id uuid,
+  target_status text,
+  target_total integer default null,
+  target_valid integer default null,
+  target_invalid integer default null,
+  target_duplicates integer default null
+)
+returns public.import_batches
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  batch public.import_batches%rowtype;
+  allowed boolean := false;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
+  select * into batch
+  from public.import_batches
+  where id = target_batch_id
+  for update;
+
+  if not found then
+    raise exception 'Import batch not found' using errcode = 'P0002';
+  end if;
+
+  if not (
+    (batch.import_type = 'students' and (
+      (select private.has_permission('institution.student_import.manage', batch.institution_id))
+      or (select private.has_permission('department.student_import.manage', batch.institution_id, batch.department_id))
+    ))
+    or (batch.import_type = 'course_registrations' and (
+      (select private.has_permission('institution.registration_import.manage', batch.institution_id))
+      or (select private.has_permission('department.registration_import.manage', batch.institution_id, batch.department_id))
+    ))
+  ) then
+    raise exception 'Not authorised for this import batch' using errcode = '42501';
+  end if;
+
+  allowed := (batch.status = 'uploaded' and target_status = 'validating' and batch.uploaded_by = (select auth.uid()))
+    or (batch.status = 'validating' and target_status = 'awaiting_approval' and batch.uploaded_by = (select auth.uid()))
+    or (batch.status = 'approved' and target_status = 'processing')
+    or (batch.status = 'processing' and target_status in ('completed', 'completed_with_errors', 'failed'));
+
+  if not allowed then
+    raise exception 'Invalid import batch state transition' using errcode = '23514';
+  end if;
+
+  if target_status = 'awaiting_approval' then
+    if target_total is null or target_valid is null or target_invalid is null or target_duplicates is null
+      or target_total < 1 or target_valid < 0 or target_invalid < 0 or target_duplicates < 0
+      or target_valid + target_invalid + target_duplicates > target_total then
+      raise exception 'Invalid import validation totals' using errcode = '22023';
+    end if;
+    update public.import_batches set status = target_status, total_rows = target_total,
+      valid_rows = target_valid, invalid_rows = target_invalid, duplicate_rows = target_duplicates
+    where id = target_batch_id returning * into batch;
+  else
+    update public.import_batches set status = target_status
+    where id = target_batch_id returning * into batch;
+  end if;
+
+  return batch;
+end;
+$;
+revoke all on function private.transition_import_batch(uuid, text, integer, integer, integer, integer) from public, anon;
+grant execute on function private.transition_import_batch(uuid, text, integer, integer, integer, integer) to authenticated;
+
+create or replace function public.transition_import_batch(
+  target_batch_id uuid,
+  target_status text,
+  target_total integer default null,
+  target_valid integer default null,
+  target_invalid integer default null,
+  target_duplicates integer default null
+)
+returns public.import_batches
+language sql
+security invoker
+set search_path = ''
+as $
+  select private.transition_import_batch(
+    target_batch_id, target_status, target_total, target_valid, target_invalid, target_duplicates
+  );
+$;
+revoke all on function public.transition_import_batch(uuid, text, integer, integer, integer, integer) from public, anon;
+grant execute on function public.transition_import_batch(uuid, text, integer, integer, integer, integer) to authenticated;
+
+create or replace function private.decide_import_batch(
+  target_batch_id uuid,
+  target_decision text,
+  target_reason text default null
+)
+returns public.import_batches
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  batch public.import_batches%rowtype;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  if target_decision not in ('approved', 'rejected')
+    or (target_reason is not null and char_length(target_reason) > 1000) then
+    raise exception 'Invalid approval decision' using errcode = '22023';
+  end if;
+
+  select * into batch
+  from public.import_batches
+  where id = target_batch_id
+  for update;
+  if not found or batch.status <> 'awaiting_approval' then
+    raise exception 'Import batch is not awaiting approval' using errcode = '23514';
+  end if;
+
+  if not (
+    (batch.import_type = 'students' and (
+      (select private.has_permission('institution.student_import.manage', batch.institution_id))
+      or (select private.has_permission('department.student_import.manage', batch.institution_id, batch.department_id))
+    ))
+    or (batch.import_type = 'course_registrations' and (
+      (select private.has_permission('institution.registration_import.manage', batch.institution_id))
+      or (select private.has_permission('department.registration_import.manage', batch.institution_id, batch.department_id))
+    ))
+  ) then
+    raise exception 'Not authorised to approve this import batch' using errcode = '42501';
+  end if;
+
+  insert into public.import_approvals(batch_id, approved_by, decision, decision_reason)
+  values (target_batch_id, (select auth.uid()), target_decision, target_reason);
+
+  update public.import_batches
+  set status = case when target_decision = 'approved' then 'approved' else 'rejected' end,
+      approved_by = (select auth.uid()),
+      approved_at = pg_catalog.now()
+  where id = target_batch_id
+  returning * into batch;
+
+  return batch;
+end;
+$;
+revoke all on function private.decide_import_batch(uuid, text, text) from public, anon;
+grant execute on function private.decide_import_batch(uuid, text, text) to authenticated;
+
+create or replace function public.decide_import_batch(
+  target_batch_id uuid,
+  target_decision text,
+  target_reason text default null
+)
+returns public.import_batches
+language sql
+security invoker
+set search_path = ''
+as $
+  select private.decide_import_batch(target_batch_id, target_decision, target_reason);
+$;
+revoke all on function public.decide_import_batch(uuid, text, text) from public, anon;
+grant execute on function public.decide_import_batch(uuid, text, text) to authenticated;
 
 comment on table public.import_batches is 'Scoped, checksummed student and registration import batch metadata. Source files are never public.';
 comment on table public.import_batch_rows is 'Validated staging rows; raw import data is visible only through the parent batch scope.';
