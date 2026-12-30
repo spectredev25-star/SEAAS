@@ -133,7 +133,7 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
       {batches.length === 50 || historyPage > 1 ? <nav aria-label="Import history pages" className="mt-4 flex items-center justify-between">
         {historyPage > 1 ? <Link href={historyHref(historyPage - 1)} className="text-sm font-semibold text-orange-400 hover:text-orange-300">Previous page</Link> : <span />}
         <span className="text-xs text-zinc-500">Page {historyPage}</span>
-        {batches.length === 50 ? <Link href={historyHref(historyPage + 1)} className="text-sm font-semibold text-orange-400 hover:text-orange-300">Next page</Link> : <span />}
+        {historyPage < 1000 && batches.length === 50 ? <Link href={historyHref(historyPage + 1)} className="text-sm font-semibold text-orange-400 hover:text-orange-300">Next page</Link> : <span />}
       </nav> : null}
     </AcademicPanel>
     <p className="text-xs text-zinc-600"><Link href="/app/academic" className="text-orange-400 hover:text-orange-300">Return to academic management</Link></p>
