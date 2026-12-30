@@ -22,7 +22,7 @@ insert into auth.users (
   ('10000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'rls-dept-admin-a2@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Department Admin A2"}', now(), now()),
   ('10000000-0000-4000-8000-000000000004', 'authenticated', 'authenticated', 'rls-institution-admin@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Institution Admin"}', now(), now()),
   ('10000000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'rls-platform-admin@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Platform Admin"}', now(), now()),
-  ('10000000-0000-4000-8000-000000000006', 'authenticated', 'authenticated', 'rls-long-name@example.test', '', now(), '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', repeat('X', 200)), now(), now());
+  ('10000000-0000-4000-8000-000000000006', 'authenticated', 'authenticated', 'rls-long-name@example.test', '', null, '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', repeat('X', 200)), now(), now());
 
 do $$
 begin
@@ -38,7 +38,8 @@ where id in (
   '10000000-0000-4000-8000-000000000002',
   '10000000-0000-4000-8000-000000000003',
   '10000000-0000-4000-8000-000000000004',
-  '10000000-0000-4000-8000-000000000005'
+  '10000000-0000-4000-8000-000000000005',
+  '10000000-0000-4000-8000-000000000006'
 );
 
 insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
@@ -56,6 +57,9 @@ from public.roles where code = 'institution_admin';
 insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
 select '10000000-0000-4000-8000-000000000005', null, null, id, 'active'
 from public.roles where code = 'platform_admin';
+insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
+select '10000000-0000-4000-8000-000000000006', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', id, 'active'
+from public.roles where code = 'department_admin';
 
 -- Simulate an overly broad role mapping and prove the scope helper still denies it.
 insert into public.role_permissions (role_id, permission_id)
@@ -186,5 +190,23 @@ begin
   end if;
 end;
 $$;
+
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000006', true);
+do $
+begin
+  if private.is_active_app_user() then
+    raise exception 'Unverified user was treated as an active application user';
+  end if;
+  if private.has_permission('department.academic_configuration.manage', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then
+    raise exception 'Unverified user received an active department permission';
+  end if;
+  if (select count(*) from public.roles) <> 0 then
+    raise exception 'Unverified user can read the role catalogue';
+  end if;
+  if (select count(*) from public.departments) <> 0 then
+    raise exception 'Unverified user can read departmental configuration';
+  end if;
+end;
+$;
 
 rollback;
