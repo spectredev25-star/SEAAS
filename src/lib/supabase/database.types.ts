@@ -533,7 +533,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      list_assignable_lecturers: {
+        Args: { target_department_id?: string; target_institution_id: string }
+        Returns: {
+          department_id: string
+          email: string
+          full_name: string
+          user_id: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
