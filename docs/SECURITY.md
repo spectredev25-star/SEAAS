@@ -57,7 +57,7 @@ Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFIN
 - Review and pin third-party GitHub Actions to immutable SHAs.
 - Add a Content Security Policy after confirming all required origins.
 - Configure and test private Storage retention, backup and restore for student photographs. Run the PostgreSQL 17 RLS integration suite in CI before release.
-- Add route/action authorization tests for every new resource and operation.
+- Add authenticated Playwright CRUD workflows for institutions, departments, sessions, semesters, courses, students and lecturer assignments using an isolated non-production Supabase test project. Current Playwright coverage verifies unauthenticated protection for every academic route; database/RLS CRUD and tenant-boundary scenarios are exercised separately by the PostgreSQL integration suite.
 - Define audit logging, retention, backup, recovery and incident response before real examination data is loaded.
 
 ## Current limitations
