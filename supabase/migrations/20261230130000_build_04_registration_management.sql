@@ -871,7 +871,7 @@ begin
 
   if batch.import_type = 'students' then
     if nullif(pg_catalog.btrim(mapped->>'matric_number'), '') is null
-      or (mapped->>'matric_number') !~ '^[A-Za-z0-9][A-Za-z0-9./_-]{1,39}
+      or (mapped->>'matric_number') !~ ('^[A-Za-z0-9][A-Za-z0-9./_-]{1,39}' || pg_catalog.chr(36)) then
  then
       errors := errors || pg_catalog.jsonb_build_array('Invalid or missing matriculation number.');
     end if;
@@ -889,11 +889,11 @@ begin
     end if;
     if nullif(pg_catalog.btrim(mapped->>'current_level'), '') is null
       or pg_catalog.char_length(pg_catalog.btrim(mapped->>'current_level')) > 24
-      or (mapped->>'current_level') !~ '^[A-Za-z0-9][A-Za-z0-9 /-]*
+      or (mapped->>'current_level') !~ ('^[A-Za-z0-9][A-Za-z0-9 /-]*' || pg_catalog.chr(36)) then
  then
       errors := errors || pg_catalog.jsonb_build_array('Current level is required and has an invalid format.');
     end if;
-    if coalesce(mapped->>'admission_year', '') !~ '^[0-9]{4}
+    if coalesce(mapped->>'admission_year', '') !~ ('^[0-9]{4}' || pg_catalog.chr(36)) then
  then
       errors := errors || pg_catalog.jsonb_build_array('Admission year must be a four-digit year.');
     else
@@ -946,9 +946,9 @@ begin
       errors := errors || pg_catalog.jsonb_build_array('Registration status is not supported.');
     end if;
 
-    if coalesce(batch.import_options->>'academic_session_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+    if coalesce(batch.import_options->>'academic_session_id', '') !~* ('^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}' || pg_catalog.chr(36))
 
-      or coalesce(batch.import_options->>'semester_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+      or coalesce(batch.import_options->>'semester_id', '') !~* ('^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}' || pg_catalog.chr(36)) then
  then
       errors := errors || pg_catalog.jsonb_build_array('A valid academic session and semester are required.');
     else
