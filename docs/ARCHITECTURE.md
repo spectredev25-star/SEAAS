@@ -54,9 +54,9 @@ The Proxy propagates Supabase SSR cache-control headers when refreshing cookies 
 
 ## Build 04 boundary (in progress)
 
-Build 04 adds an additive course-registration/import data model on top of the existing Build 03 academic records. It uses scoped import permissions, PostgreSQL RLS, composite tenant foreign keys, a private import-file bucket, guarded approval/lifecycle RPCs and an atomic insert-only commit path. CSV parsing and header mapping are implemented as server-independent TypeScript utilities.
+Build 04 adds student and course-registration CSV/XLSX import workflows, mapping, server-side validation, preview, explicit approval/rejection, import history, error-report export, registration search and manual registration management. The additive database migration defines scoped permissions, RLS, composite tenant foreign keys, a private import-file bucket, guarded lifecycle RPCs and transactional insert-only commits.
 
-The current branch is a foundation, not a finished import workflow. XLSX parsing and signature/ZIP-bomb validation, authenticated upload and preview UI, update-existing modes, error report export, full registration management UI and real authenticated browser workflows remain to be implemented and verified. The migration is not yet applied to the connected Supabase project.
+The feature branch is not release-complete. Import modes are currently insert-only; update-existing and insert+update with field-level previews are not implemented. Automated source-file retention/deletion, concurrent-import and forced-rollback regression coverage, and authenticated end-to-end import/approval tests against an isolated Supabase Auth environment remain outstanding. GitHub CI currently uses a PostgreSQL/Auth compatibility bootstrap for RLS tests and placeholder Supabase settings for browser tests; it does not prove authenticated Build 04 workflows against real Supabase Auth. The migration is not applied to the connected production Supabase project.
 
 No examination eligibility logic, examination creation, OCR, camera scanning, attendance, script tracking, grading, results approval, hardware detection or student portal is included.
 
