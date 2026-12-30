@@ -13,19 +13,19 @@ SEAAS is a security-conscious examination access and assessment platform foundat
 - TypeScript (strict)
 - Tailwind CSS v4
 - Supabase SSR clients and PostgreSQL type foundation
-- pnpm
+- pnpm 12.31.0
 - Vitest and Playwright
 - GitHub Actions
 
 ## Requirements
 
 - Node.js 22 LTS or newer supported LTS
-- pnpm 10.26.1 (Corepack or pnpm installer)
+- pnpm 12.31.0 (the repository pins this in `package.json`)
 
 ## Local setup
 
 1. Clone this repository.
-2. Enable/install pnpm 10.26.1.
+2. Install/enable pnpm 12.31.0.
 3. Install dependencies with `pnpm install --frozen-lockfile`.
 4. Copy `.env.example` to `.env.local` if/when a Supabase project is connected.
 5. Run `pnpm dev`.
@@ -40,7 +40,7 @@ The initial page does not require Supabase credentials. Supabase environment val
 - `pnpm build`
 - `pnpm test:e2e` (requires Playwright Chromium)
 
-GitHub Actions runs typechecking, linting, unit/component tests, production build, dependency audit, and a browser shell test.
+GitHub Actions generates the initial lockfile on the first main-branch run, then runs typechecking, linting, unit/component tests, production build, dependency audit, and a browser shell test.
 
 ## Environment
 
