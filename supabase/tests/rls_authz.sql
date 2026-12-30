@@ -630,4 +630,26 @@ begin
 end;
 $academic$;
 
+
+-- A different authorised administrator can revoke an assignment; revoked history cannot be reactivated.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
+set local role authenticated;
+update public.lecturer_assignments
+set assignment_status = 'revoked'
+where id = '80000000-0000-4000-8000-000000000001';
+do $academic$
+begin
+  if (select assignment_status from public.lecturer_assignments where id = '80000000-0000-4000-8000-000000000001') <> 'revoked' then
+    raise exception 'Institution administrator could not revoke assignment';
+  end if;
+  begin
+    update public.lecturer_assignments set assignment_status = 'active'
+    where id = '80000000-0000-4000-8000-000000000001';
+    raise exception 'Revoked assignment was reactivated';
+  exception when check_violation then null;
+  end;
+end;
+$academic$;
+reset role;
+
 rollback;
