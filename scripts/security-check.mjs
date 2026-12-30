@@ -26,7 +26,20 @@ const secretPatterns = [
   /(?:SUPABASE_)?SERVICE_ROLE_KEY\s*[:=]\s*[^\s"'#]{8,}/i,
   /SUPABASE_SECRET_KEY\s*[:=]\s*[^\s"'#]{8,}/i,
   /NEXT_PUBLIC_[A-Z0-9_]*(?:SERVICE|SECRET|PRIVATE|ADMIN)_KEY\s*[:=]/i,
+  /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY/i,
 ];
+
+function containsPrivilegedJwt(source) {
+  const tokens = source.match(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g) ?? [];
+  return tokens.some((token) => {
+    try {
+      const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+      return payload.role === "service_role" || payload.role === "supabase_admin";
+    } catch {
+      return false;
+    }
+  });
+}
 
 async function inspectFile(path, label) {
   let content;
@@ -35,11 +48,8 @@ async function inspectFile(path, label) {
   } catch {
     return;
   }
-  for (const pattern of secretPatterns) {
-    if (pattern.test(content)) {
-      failures.push(`potential privileged credential material in ${label}`);
-      break;
-    }
+  if (containsPrivilegedJwt(content) || secretPatterns.some((pattern) => pattern.test(content))) {
+    failures.push(\`potential privileged credential material in \${label}\`);
   }
 }
 
