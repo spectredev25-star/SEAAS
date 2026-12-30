@@ -4,9 +4,9 @@ import { requireAppIdentity } from "@/lib/auth/server";
 import { canAccessPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
-import { AcademicHeading, AcademicNotice, AcademicPanel, AcademicField, AcademicSelect, AcademicSubmit } from "@/components/academic/academic-ui";
+import { AcademicHeading, AcademicNotice, AcademicPanel, AcademicField, AcademicInput, AcademicSelect, AcademicSubmit } from "@/components/academic/academic-ui";
 import { suggestColumnMapping, type ImportType } from "@/lib/imports/csv";
-import { commitAcademicImport, decideAcademicImport, failAcademicImport, mapAndValidateImport } from "@/lib/imports/actions";
+import { commitAcademicImport, decideAcademicImport, failAcademicImport, mapAndValidateImport, saveImportMappingTemplate } from "@/lib/imports/actions";
 
 function headersFrom(options: Json): string[] {
   if (!options || typeof options !== "object" || Array.isArray(options)) return [];
@@ -46,7 +46,7 @@ export default async function ImportBatchPage({
   params, searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ step?: string; error?: string }>;
+  searchParams: Promise<{ step?: string; error?: string; template?: string; saved?: string }>;
 }) {
   const identity = await requireAppIdentity();
   const [{ id }, query] = await Promise.all([params, searchParams]);
@@ -63,7 +63,17 @@ export default async function ImportBatchPage({
 
   const step = query.step ?? (batch.status === "validating" ? "map" : "preview");
   const headers = headersFrom(batch.import_options);
-  const suggestions = suggestColumnMapping(headers, type);
+  const templateResult = manageable && batch.status === "validating"
+    ? await supabase.from("import_mapping_templates").select("id,template_name,column_mapping")
+        .eq("institution_id", batch.institution_id).eq("department_id", batch.department_id)
+        .eq("import_type", type).order("template_name")
+    : { data: [] };
+  const templates = templateResult.data ?? [];
+  const selectedTemplate = templates.find((template) => template.id === query.template);
+  const savedMapping = selectedTemplate?.column_mapping && typeof selectedTemplate.column_mapping === "object" && !Array.isArray(selectedTemplate.column_mapping)
+    ? selectedTemplate.column_mapping as Record<string, string> : {};
+  const suggestions = { ...suggestColumnMapping(headers, type), ...savedMapping };
+  
   const fields = type === "students"
     ? ["matric_number", "first_name", "middle_name", "last_name", "student_name", "department", "programme", "current_level", "admission_year", "student_status", "gender"]
     : ["matric_number", "course_code", "status"];
@@ -89,7 +99,7 @@ export default async function ImportBatchPage({
 
   return <>
     <AcademicHeading title={type === "students" ? "Student import batch" : "Course-registration import batch"} description={batch.source_filename + " · Created " + new Date(batch.created_at).toLocaleString()} action={<Link href="/app/academic/imports" className="text-sm font-semibold text-orange-400">Back to imports</Link>} />
-    <AcademicNotice error={query.error} />
+    <AcademicNotice saved={query.saved} error={query.error} />
     <AcademicPanel title="Batch status" description={"Batch ID: " + batch.id}>
       <div className="grid gap-3 sm:grid-cols-4">
         {[
@@ -106,6 +116,16 @@ export default async function ImportBatchPage({
     {!manageable ? <AcademicPanel title="Import history access"><p className="text-sm text-zinc-400">Your permission allows viewing batch metadata and approval history, but not the imported student data or source rows.</p></AcademicPanel> : null}
 
     {manageable && batch.status === "validating" && step === "map" ? <AcademicPanel title="Map spreadsheet columns" description="Choose which source column supplies each field. Ambiguous full names are not split automatically.">
+      {templates.length ? <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
+        <input type="hidden" name="step" value="map" />
+        <AcademicField label="Reusable mapping template">
+          <AcademicSelect name="template" defaultValue={selectedTemplate?.id ?? ""}>
+            <option value="">Use automatic suggestions</option>
+            {templates.map((template) => <option key={template.id} value={template.id}>{template.template_name}</option>)}
+          </AcademicSelect>
+        </AcademicField>
+        <button type="submit" className="min-h-11 rounded-lg border border-white/15 px-4 py-2 text-sm font-semibold text-zinc-200 hover:bg-white/5">Load template</button>
+      </form> : null}
       <form action={mapAndValidateImport} className="grid gap-4 sm:grid-cols-2">
         <input type="hidden" name="batch_id" value={batch.id} />
         {fields.map((field) => <AcademicField key={field} label={FIELD_LABELS[field] + (["matric_number", "programme", "current_level", "admission_year", "course_code"].includes(field) ? " · required" : "")}>
@@ -115,6 +135,19 @@ export default async function ImportBatchPage({
           </AcademicSelect>
         </AcademicField>)}
         <div className="sm:col-span-2"><AcademicSubmit>Validate and preview rows</AcademicSubmit></div>
+      </form>
+      <form action={saveImportMappingTemplate} className="mt-5 grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
+        <input type="hidden" name="batch_id" value={batch.id} />
+        <AcademicField label="Template name">
+          <AcademicInput name="template_name" required maxLength={80} placeholder="e.g. Standard student spreadsheet" />
+        </AcademicField>
+        <div className="self-end"><AcademicSubmit>Save mapping template</AcademicSubmit></div>
+        {fields.map((field) => <AcademicField key={"template-" + field} label={FIELD_LABELS[field]}>
+          <AcademicSelect name={"map_" + field} defaultValue={suggestions[field] ?? ""}>
+            <option value="">Do not map</option>
+            {headers.map((header) => <option key={header} value={header}>{header}</option>)}
+          </AcademicSelect>
+        </AcademicField>)}
       </form>
     </AcademicPanel> : null}
 
