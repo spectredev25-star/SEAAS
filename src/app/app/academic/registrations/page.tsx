@@ -143,8 +143,6 @@ export default async function RegistrationsPage({
           </div>}
       </AcademicPanel>
 
-      </AcademicPanel>
-
       {registrations && (pageNumber > 1 || registrations.length === 100) ? <nav aria-label="Registration history pages" className="flex items-center justify-between">
         {pageNumber > 1 ? <Link href={(() => {
           const query = new URLSearchParams({ department_id: selectedDepartment!.id, page: String(pageNumber - 1) });
