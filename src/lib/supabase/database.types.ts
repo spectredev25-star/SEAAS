@@ -581,7 +581,7 @@ export type Database = {
           approved_by: string | null; approved_at: string | null; import_options: Json;
           total_rows: number; valid_rows: number; invalid_rows: number; duplicate_rows: number;
           created_rows: number; updated_rows: number; skipped_rows: number; rejected_rows: number;
-          created_at: string; updated_at: string;
+          created_at: string; updated_at: string; source_file_deleted_at: string | null;
         }
         Insert: {
           id?: string; institution_id: string; department_id: string; import_type: string;
@@ -589,7 +589,7 @@ export type Database = {
           approved_by?: string | null; approved_at?: string | null; import_options?: Json;
           total_rows?: number; valid_rows?: number; invalid_rows?: number; duplicate_rows?: number;
           created_rows?: number; updated_rows?: number; skipped_rows?: number; rejected_rows?: number;
-          created_at?: string; updated_at?: string;
+          created_at?: string; updated_at?: string; source_file_deleted_at?: string | null;
         }
         Update: {
           id?: string; institution_id?: string; department_id?: string; import_type?: string;
@@ -597,7 +597,7 @@ export type Database = {
           approved_by?: string | null; approved_at?: string | null; import_options?: Json;
           total_rows?: number; valid_rows?: number; invalid_rows?: number; duplicate_rows?: number;
           created_rows?: number; updated_rows?: number; skipped_rows?: number; rejected_rows?: number;
-          created_at?: string; updated_at?: string;
+          created_at?: string; updated_at?: string; source_file_deleted_at?: string | null;
         }
         Relationships: []
       }
