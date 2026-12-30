@@ -5,22 +5,20 @@ import { createClient } from "@/lib/supabase/server";
 import { AcademicHeading, AcademicNotice, AcademicPanel, AcademicField, AcademicInput, AcademicSelect, AcademicSubmit, AcademicRows } from "@/components/academic/academic-ui";
 import { uploadAcademicImport } from "@/lib/imports/actions";
 
-export default async function ImportsPage({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string }> }) {
+export default async function ImportsPage({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; status?: string; import_type?: string; department_id?: string; page?: string }> }) {
   const identity = await requireAppIdentity();
   const params = await searchParams;
   const supabase = await createClient();
-  const [departmentResult, institutionResult, sessionResult, semesterResult, batchResult] = await Promise.all([
+  const [departmentResult, institutionResult, sessionResult, semesterResult] = await Promise.all([
     supabase.from("departments").select("id,institution_id,name").order("name").limit(300),
     supabase.from("institutions").select("id,name").order("name").limit(100),
     supabase.from("academic_sessions").select("id,institution_id,name").order("start_date", { ascending: false }).limit(200),
     supabase.from("semesters").select("id,institution_id,academic_session_id,name").order("semester_number").limit(300),
-    supabase.from("import_batches").select("id,institution_id,department_id,import_type,source_filename,status,total_rows,created_rows,created_at").order("created_at", { ascending: false }).limit(50),
   ]);
   const departments = departmentResult.data ?? [];
   const institutions = institutionResult.data ?? [];
   const sessions = sessionResult.data ?? [];
   const semesters = semesterResult.data ?? [];
-  const batches = batchResult.data ?? [];
 
   const studentDepartments = departments.filter((d) =>
     canAccessPermission(identity.memberships, PERMISSIONS.institutionStudentImportManage, { institutionId: d.institution_id }) ||
@@ -35,6 +33,28 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
   const canImportStudents = studentDepartments.length > 0;
   const canImportRegistrations = registrationDepartments.length > 0;
   const canUpload = canImportStudents || canImportRegistrations;
+  const historyStatuses = ["uploaded", "validating", "awaiting_approval", "approved", "processing", "completed", "completed_with_errors", "rejected", "failed"];
+  const historyStatus = historyStatuses.includes(params.status ?? "") ? params.status! : null;
+  const historyType = params.import_type === "students" || params.import_type === "course_registrations" ? params.import_type : null;
+  const historyDepartment = departments.find((department) => department.id === params.department_id);
+  const historyPage = Math.max(1, Math.min(1000, Number.parseInt(params.page ?? "1", 10) || 1));
+  let batchQuery = supabase.from("import_batches")
+    .select("id,institution_id,department_id,import_type,source_filename,status,total_rows,created_rows,created_at")
+    .order("created_at", { ascending: false })
+    .range((historyPage - 1) * 50, historyPage * 50 - 1);
+  if (historyStatus) batchQuery = batchQuery.eq("status", historyStatus);
+  if (historyType) batchQuery = batchQuery.eq("import_type", historyType);
+  if (historyDepartment) batchQuery = batchQuery.eq("department_id", historyDepartment.id);
+  const { data: batchData } = await batchQuery;
+  const batches = batchData ?? [];
+
+  const historyHref = (page: number) => {
+    const query = new URLSearchParams({ page: String(page) });
+    if (historyStatus) query.set("status", historyStatus);
+    if (historyType) query.set("import_type", historyType);
+    if (historyDepartment) query.set("department_id", historyDepartment.id);
+    return "?" + query.toString();
+  };
 
   return <>
     <AcademicHeading title="Academic imports" description="Upload student and course-registration CSV or Excel workbooks, map columns, validate every row, review the preview and approve before records are written." />
@@ -78,7 +98,30 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
       </form>
       <p className="mt-3 text-xs leading-5 text-zinc-600">Registration imports require a session and a semester belonging to that session. Student and course records must already exist before course registrations can be imported.</p>
     </AcademicPanel>}
-    <AcademicPanel title="Import history" description="Recent batches visible within your institution or department permissions.">
+    <AcademicPanel title="Import history" description="Filter and page through batches visible within your institution or department permissions.">
+      <form method="get" className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <input type="hidden" name="page" value="1" />
+        <AcademicField label="Import type">
+          <AcademicSelect name="import_type" defaultValue={historyType ?? ""}>
+            <option value="">All import types</option>
+            <option value="students">Student imports</option>
+            <option value="course_registrations">Course registrations</option>
+          </AcademicSelect>
+        </AcademicField>
+        <AcademicField label="Status">
+          <AcademicSelect name="status" defaultValue={historyStatus ?? ""}>
+            <option value="">All statuses</option>
+            {historyStatuses.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
+          </AcademicSelect>
+        </AcademicField>
+        <AcademicField label="Department">
+          <AcademicSelect name="department_id" defaultValue={historyDepartment?.id ?? ""}>
+            <option value="">All visible departments</option>
+            {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+          </AcademicSelect>
+        </AcademicField>
+        <div className="self-end"><AcademicSubmit>Filter history</AcademicSubmit></div>
+      </form>
       <AcademicRows rows={batches.map((batch) => ({
         id: batch.id,
         title: batch.import_type === "students" ? "Student import" : "Course registration import",
@@ -86,7 +129,12 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
         meta: new Date(batch.created_at).toLocaleString() + " · " + batch.total_rows + " rows · " + batch.created_rows + " created",
         status: batch.status,
         href: "/app/academic/imports/" + batch.id,
-      }))} empty="No import batches are visible yet." />
+      }))} empty="No import batches match these filters." />
+      {batches.length === 50 || historyPage > 1 ? <nav aria-label="Import history pages" className="mt-4 flex items-center justify-between">
+        {historyPage > 1 ? <Link href={historyHref(historyPage - 1)} className="text-sm font-semibold text-orange-400 hover:text-orange-300">Previous page</Link> : <span />}
+        <span className="text-xs text-zinc-500">Page {historyPage}</span>
+        {batches.length === 50 ? <Link href={historyHref(historyPage + 1)} className="text-sm font-semibold text-orange-400 hover:text-orange-300">Next page</Link> : <span />}
+      </nav> : null}
     </AcademicPanel>
     <p className="text-xs text-zinc-600"><Link href="/app/academic" className="text-orange-400 hover:text-orange-300">Return to academic management</Link></p>
   </>;
