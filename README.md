@@ -1,6 +1,6 @@
 # SEAAS
 
-**Smart Examination Access and Assessment System**
+**Smart Examination Access & Assessment System**
 
 SEAAS is a security-conscious examination access and assessment platform for higher education. The initial deployment is department-first, with explicit institutional scope for future multi-department and multi-institution operation.
 
