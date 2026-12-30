@@ -80,7 +80,7 @@ describe("authentication server actions", () => {
     expect(result.kind).toBe("success");
     expect(result.message).toBe("If an eligible account exists, password recovery instructions will be sent.");
     expect(mocks.resetPasswordForEmail).toHaveBeenCalledWith("user@example.test", {
-      redirectTo: "https://seaas.example.test/auth/callback?next=%2Freset-password",
+      redirectTo: "https://seaas.example.test/auth/confirm?next=%2Freset-password",
     });
   });
 
