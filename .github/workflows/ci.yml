@@ -2,7 +2,7 @@ name: SEAAS CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "build-02/**"]
   pull_request:
     branches: [main]
 
@@ -21,8 +21,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      # GitHub's SEAAS repository uses SHA-256 object IDs. Configure the
-      # runner's temporary Git repository before checkout@v6 runs git init.
       - name: Configure SHA-256 for the runner checkout
         shell: bash
         run: |
@@ -32,7 +30,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || 'main' }}
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
 
       - name: Verify Git object format and version
         shell: bash
@@ -66,8 +64,6 @@ jobs:
           test -f pnpm-lock.yaml
           git diff --exit-code -- pnpm-lock.yaml
 
-      # On main, write only a changed lockfile via the GitHub Contents API.
-      # No runner-side git commit/push is performed.
       - name: Synchronize lockfile through GitHub API
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
@@ -80,13 +76,11 @@ jobs:
             const branch = 'main';
             const generated = fs.readFileSync(path);
             let existing = null;
-
             try {
               existing = await github.rest.repos.getContent({ owner, repo, path, ref: branch });
             } catch (error) {
               if (error.status !== 404) throw error;
             }
-
             if (existing && !Array.isArray(existing.data) && existing.data.content) {
               const current = Buffer.from(existing.data.content, 'base64');
               if (current.equals(generated)) {
@@ -94,17 +88,13 @@ jobs:
                 return;
               }
             }
-
             const request = {
-              owner,
-              repo,
-              path,
+              owner, repo, path,
               message: 'chore: synchronize reproducible pnpm lockfile',
               content: generated.toString('base64'),
               branch
             };
             if (existing && !Array.isArray(existing.data)) request.sha = existing.data.sha;
-
             const result = await github.rest.repos.createOrUpdateFileContents(request);
             core.info(`Synchronized pnpm-lock.yaml in commit ${result.data.commit.sha}`);
 
@@ -121,52 +111,41 @@ jobs:
         run: |
           git config --global init.defaultObjectFormat sha256
           test "$(git config --global --get init.defaultObjectFormat)" = "sha256"
-
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || 'main' }}
-
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
       - name: Verify Git object format
         shell: bash
         run: test "$(git rev-parse --show-object-format)" = "sha256"
-
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           package-manager-cache: false
-
       - name: Install exact pnpm version
         run: |
           npm install --global pnpm@12.31.0
           test "$(pnpm --version)" = "12.31.0"
-          node --version
-          pnpm --version
-
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
-
       - name: TypeScript
         run: pnpm typecheck
-
       - name: ESLint
         run: pnpm lint
-
       - name: Unit and component tests
         run: pnpm test
-
       - name: Production build
         run: pnpm build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder_for_build_only
-
+          APP_URL: https://seaas.example.invalid
       - name: Dependency audit
         run: pnpm audit --audit-level high
 
   browser:
-    name: Playwright shell test
+    name: Playwright authentication shell tests
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: quality
@@ -178,38 +157,31 @@ jobs:
         run: |
           git config --global init.defaultObjectFormat sha256
           test "$(git config --global --get init.defaultObjectFormat)" = "sha256"
-
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || 'main' }}
-
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
       - name: Verify Git object format
         shell: bash
         run: test "$(git rev-parse --show-object-format)" = "sha256"
-
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           package-manager-cache: false
-
       - name: Install exact pnpm version
         run: |
           npm install --global pnpm@12.31.0
           test "$(pnpm --version)" = "12.31.0"
-
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
-
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
-
       - name: Production build
         run: pnpm build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder_for_build_only
-
+          APP_URL: https://seaas.example.invalid
       - name: Browser shell tests
         run: pnpm test:e2e

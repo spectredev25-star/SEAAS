@@ -1,0 +1,105 @@
+# SEAAS — Authentication, RBAC and provisioning (Build 02)
+
+## Authentication flow
+
+- Supabase Auth is the only identity provider.
+- Email/password sign-in uses a server action and the Supabase SSR server client.
+- Public registration is not implemented. Disable **Allow new users to sign up** in Supabase Authentication settings before deployment.
+- Email confirmation must be enabled. Configure the application origin and callback URL in Supabase Auth URL settings.
+- Recovery requests use `resetPasswordForEmail` and return the same response whether an address exists or not.
+- PKCE callback codes are exchanged server-side at `/auth/callback`. The callback accepts only same-origin relative paths; external redirect targets are rejected.
+- Password updates require a verified recovery session.
+- Sign-out uses local scope to terminate the current browser session.
+- `src/proxy.ts` is the Next.js 16 Proxy entry point. It calls `getClaims()` to verify/refresh cookies and propagates cache-control headers. Protected server operations use `getUser()` to validate the current Auth user and detect revoked sessions.
+
+Never use `getSession()` as proof of identity in server code. Do not store tokens in localStorage or log credentials/tokens.
+
+## Active application membership
+
+A user is not an active SEAAS member merely because they have a Supabase Auth account.
+
+The server requires all of the following:
+
+1. A valid Supabase Auth user.
+2. A confirmed email address.
+3. A `profiles.account_status = 'active'` row.
+4. At least one `user_memberships.membership_status = 'active'` row.
+
+Missing, pending, suspended, or unverifiable membership fails closed. The profile trigger creates a pending profile when an Auth user is created; it never creates a role or membership.
+
+## Roles
+
+| Role code | Scope | Responsibility |
+| --- | --- | --- |
+| `platform_admin` | Platform | Platform configuration, institution directory and institution-admin provisioning. No implicit access to academic records. |
+| `institution_admin` | One institution | Institution settings, department management and departmental administrator provisioning. |
+| `department_admin` | One department | Department configuration, lecturer assignments, examination oversight, exceptions and reports. |
+| `course_coordinator` | Department now; course assignment later | Course assessment configuration, lecturer assignment, progress, moderation and approval permissions. Course-level assignment enforcement waits for the course domain. |
+| `lecturer` | One department now; assigned courses/exams later | Examination identity verification, attendance, script tracking and assigned score entry. No department administration. |
+| `student` | Reserved | Student-facing functionality is not enabled in Build 02. |
+
+Users may hold multiple distinct memberships. Active duplicates for the same user, role and scope are prevented by a unique index.
+
+## Permission model
+
+Permissions are stored separately from roles in `permissions`; `role_permissions` maps permissions to roles. The TypeScript permission catalogue is in `src/lib/auth/permissions.ts`. Database rows and RLS are authoritative; UI visibility is not an authorization control.
+
+Server authorization is centralised in `src/lib/auth/server.ts`:
+
+- `getAppIdentity()`
+- `authorizePermission(permission, scope)`
+- `requireAppIdentity()`
+- `requirePermission(permission, scope)`
+
+Pass institution and department IDs from the server-validated resource being accessed, never from an untrusted client value alone. Every future Server Action and Route Handler that reads or mutates protected resources must independently call the relevant authorization check. Database RLS remains mandatory even after server checks.
+
+## Database structure and RLS
+
+Migration files are under `supabase/migrations/`.
+
+- `profiles`: Auth-linked profile, status and display attributes.
+- `institutions`: institution identity and status.
+- `departments`: department identity constrained to an institution.
+- `roles`, `permissions`, `role_permissions`: permission catalogue and mappings.
+- `user_memberships`: user, role and institution/department scope.
+
+All seven public application tables have RLS enabled. Authenticated users can read only their own profile and memberships. Read-only catalogue and institution/department policies are scoped. There are no authenticated insert/delete grants for memberships or role/permission tables. Profile updates are limited by column grants to `full_name` and `avatar_url`; status, email and identity cannot be changed by the user.
+
+The `private` schema contains SECURITY DEFINER helpers used by RLS. It must remain outside PostgREST's exposed schemas. Helpers use an empty search path and fully qualified object references; execution is restricted to authenticated users where needed. The Auth profile trigger is also SECURITY DEFINER with a fixed empty search path and no client EXECUTE grant.
+
+## Trusted account provisioning procedure
+
+There is deliberately no public sign-up route and no public privileged invitation endpoint.
+
+1. In Supabase Dashboard → Authentication → Providers, disable new user sign-ups and enable email confirmations.
+2. Set the production Site URL and allow only the required callback URLs, including `https://YOUR-APP-HOST/auth/callback`. Add the local callback only in non-production environments.
+3. An authorised operator invites the person from Supabase Dashboard → Authentication → Users → Invite user. Do not send invitations from an unprotected API.
+4. The user follows the invitation and confirms their email.
+5. A trusted database operator reviews the verified Auth user and the institution/department scope. Using the SQL Editor as a privileged operator, the operator:
+   - creates or activates the institution and department records;
+   - sets the user's profile `account_status` to `active'`;
+   - inserts the appropriate `user_memberships` row with `membership_status = 'active'` and the matching seeded role ID.
+6. Verify that the user can sign in and that their membership is visible. Never accept a role code, user ID, institution ID or department ID from the invited user as proof of authority.
+
+Role and membership tables have no authenticated write policy or grant. Do not add browser-side provisioning. A future administrative provisioning interface must use a server-only Admin API client or narrowly scoped database procedure, verify the acting administrator's own permission and scope, validate every target, and execute changes transactionally.
+
+No real administrator, institution or department has been seeded by this build.
+
+## Environment variables
+
+- `NEXT_PUBLIC_SUPABASE_URL`: Supabase project URL.
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: publishable key; safe to expose.
+- `APP_URL`: canonical server-side application origin used to construct recovery callback URLs. Use HTTPS in production.
+
+No service-role or secret key is required by Build 02. Never expose one through a `NEXT_PUBLIC_*` variable.
+
+## Email delivery and operational settings
+
+Configure a production SMTP provider, email templates, Auth rate limits and CAPTCHA/abuse controls in Supabase before real deployment. Verify that invite and recovery links reach the callback route. Supabase's default email sender is not intended as a production transactional mail service.
+
+## Known limitations
+
+- Supabase project-level Auth settings (disable signups, email confirmation, SMTP, Site URL and redirect allow-list) are dashboard/Management API settings and must be explicitly verified by an operator; repository migrations cannot prove them.
+- No administrative invitation UI or Admin API client is included. Trusted Dashboard + SQL Editor provisioning is the bootstrap procedure.
+- Course-specific coordinator/lecturer assignments are not enforceable until course and assignment tables exist. No course endpoints are present in this build.
+- Students are reserved in the role catalogue only. There is no student portal or academic-record access.
