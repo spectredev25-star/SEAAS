@@ -26,7 +26,7 @@ export default function HomePage() {
           <FoundationCard number="02" title="Scoped by design" description="Permissions are evaluated against institution and department boundaries." />
           <FoundationCard number="03" title="Security first" description="Server-side checks and PostgreSQL row-level security protect application data." />
         </section>
-        <footer className="flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between"><span>SEAAS · Smart Examination Access and Assessment System</span><span>Build 02 · Authentication & RBAC</span></footer>
+        <footer className="flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between"><span>SEAAS · Smart Examination Access & Assessment System</span><span>Build 02 · Authentication & RBAC</span></footer>
       </main>
     </AppShell>
   );
