@@ -64,6 +64,7 @@ private.academic_audit_log is an append-only trigger target. It records actor, a
 3. 20261230121500_build_03_academic_access_hardening.sql — lecturer assignment validation, restricted lecturer directory and Storage delete policy.
 4. 20261230122000_build_03_rpc_and_audit_hardening.sql — invoker RPC wrapper and deny-all audit policy.
 5. 20261230123000_build_03_assignment_revocation_guard.sql — authorised revocation without requiring the original assigner.
+6. 20261230124000_build_03_academic_search_rpc.sql — parameterised, SECURITY INVOKER search and pagination under RLS.
 
 Migrations 1–5 are applied to the connected SEAAS Supabase project. No student, course, semester, session or assignment sample rows were retained.
 
