@@ -12,7 +12,7 @@
 - No service-role credential is present in tracked files, the Next.js runtime or browser bundles. The student-photo Edge Function reads the service-role credential only from Supabase-managed function secrets and uses it only for Storage upload/cleanup; it never returns or logs that credential.
 - Role, permission and membership changes have no authenticated write grants.
 - Profiles are readable by their owner; users can update only display name and avatar URL. The lecturer-directory RPC exposes only verified active lecturer/coordinator identity fields to administrators with matching assignment permissions.
-- All public application tables have RLS enabled, including all five Build 03 academic tables.
+- All public application tables have RLS enabled, including all five Build 03 academic tables. Shared academic sessions and semesters are writable only by institution administrators; department administrators have read-only calendar access.
 - SECURITY DEFINER helpers use an empty search path, qualified references, restricted execution and a non-exposed schema.
 - Membership foreign keys and a trigger enforce institution/department consistency and role scope.
 - SQL uses static statements and parameterised Supabase query builder calls; no untrusted SQL concatenation or dynamic SQL is present.
