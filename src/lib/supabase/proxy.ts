@@ -19,6 +19,11 @@ export async function updateSession(request: NextRequest) {
     },
   );
   // getClaims verifies the JWT and refreshes expired tokens. Never trust getSession() server-side.
-  await supabase.auth.getClaims();
+  const { data } = await supabase.auth.getClaims();
+  if (data.claims) {
+    response.headers.set("Cache-Control", "private, no-store, max-age=0");
+    response.headers.set("Pragma", "no-cache");
+    response.headers.set("Expires", "0");
+  }
   return response;
 }
