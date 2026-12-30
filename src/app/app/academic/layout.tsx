@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { requireAppIdentity } from "@/lib/auth/server";
 
 const links = [
@@ -12,7 +13,7 @@ const links = [
   ["Lecturer assignments", "/app/academic/lecturers"],
 ] as const;
 
-export default async function AcademicLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function AcademicLayout({ children }: Readonly<{ children: ReactNode }>) {
   await requireAppIdentity();
   return (
     <div className="min-h-screen">
