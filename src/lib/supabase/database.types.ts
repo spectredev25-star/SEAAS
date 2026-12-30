@@ -14,6 +14,102 @@ export type Database = {
   }
   public: {
     Tables: {
+      academic_sessions: {
+        Row: {
+          created_at: string
+          end_date: string
+          id: string
+          institution_id: string
+          is_current: boolean
+          name: string
+          start_date: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          end_date: string
+          id?: string
+          institution_id: string
+          is_current?: boolean
+          name: string
+          start_date: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          end_date?: string
+          id?: string
+          institution_id?: string
+          is_current?: boolean
+          name?: string
+          start_date?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "academic_sessions_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      courses: {
+        Row: {
+          course_code: string
+          course_description: string | null
+          course_level: string
+          course_title: string
+          created_at: string
+          credit_units: number
+          department_id: string
+          id: string
+          institution_id: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          course_code: string
+          course_description?: string | null
+          course_level: string
+          course_title: string
+          created_at?: string
+          credit_units: number
+          department_id: string
+          id?: string
+          institution_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          course_code?: string
+          course_description?: string | null
+          course_level?: string
+          course_title?: string
+          created_at?: string
+          credit_units?: number
+          department_id?: string
+          id?: string
+          institution_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "courses_department_institution_fk"
+            columns: ["department_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
       departments: {
         Row: {
           created_at: string
@@ -80,6 +176,78 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      lecturer_assignments: {
+        Row: {
+          academic_session_id: string
+          assigned_by: string
+          assignment_status: string
+          course_id: string
+          created_at: string
+          department_id: string
+          id: string
+          institution_id: string
+          lecturer_user_id: string
+          semester_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          academic_session_id: string
+          assigned_by: string
+          assignment_status?: string
+          course_id: string
+          created_at?: string
+          department_id: string
+          id?: string
+          institution_id: string
+          lecturer_user_id: string
+          semester_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          academic_session_id?: string
+          assigned_by?: string
+          assignment_status?: string
+          course_id?: string
+          created_at?: string
+          department_id?: string
+          id?: string
+          institution_id?: string
+          lecturer_user_id?: string
+          semester_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lecturer_assignments_course_scope_fk"
+            columns: ["course_id", "institution_id", "department_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id", "institution_id", "department_id"]
+          },
+          {
+            foreignKeyName: "lecturer_assignments_department_institution_fk"
+            columns: ["department_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "lecturer_assignments_semester_scope_fk"
+            columns: ["semester_id", "academic_session_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "semesters"
+            referencedColumns: ["id", "academic_session_id", "institution_id"]
+          },
+          {
+            foreignKeyName: "lecturer_assignments_session_scope_fk"
+            columns: ["academic_session_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "academic_sessions"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
       }
       permissions: {
         Row: {
@@ -193,6 +361,117 @@ export type Database = {
         }
         Relationships: []
       }
+      semesters: {
+        Row: {
+          academic_session_id: string
+          created_at: string
+          end_date: string
+          id: string
+          institution_id: string
+          name: string
+          semester_number: number | null
+          start_date: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          academic_session_id: string
+          created_at?: string
+          end_date: string
+          id?: string
+          institution_id: string
+          name: string
+          semester_number?: number | null
+          start_date: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          academic_session_id?: string
+          created_at?: string
+          end_date?: string
+          id?: string
+          institution_id?: string
+          name?: string
+          semester_number?: number | null
+          start_date?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "semesters_session_fk"
+            columns: ["academic_session_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "academic_sessions"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      students: {
+        Row: {
+          admission_year: number
+          created_at: string
+          current_level: string
+          department_id: string
+          first_name: string
+          gender: string | null
+          id: string
+          institution_id: string
+          last_name: string
+          matric_number: string
+          middle_name: string | null
+          photo_path: string | null
+          programme: string
+          student_status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admission_year: number
+          created_at?: string
+          current_level: string
+          department_id: string
+          first_name: string
+          gender?: string | null
+          id?: string
+          institution_id: string
+          last_name: string
+          matric_number: string
+          middle_name?: string | null
+          photo_path?: string | null
+          programme: string
+          student_status?: string
+          updated_at?: string
+        }
+        Update: {
+          admission_year?: number
+          created_at?: string
+          current_level?: string
+          department_id?: string
+          first_name?: string
+          gender?: string | null
+          id?: string
+          institution_id?: string
+          last_name?: string
+          matric_number?: string
+          middle_name?: string | null
+          photo_path?: string | null
+          programme?: string
+          student_status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "students_department_institution_fk"
+            columns: ["department_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
       user_memberships: {
         Row: {
           created_at: string
@@ -254,7 +533,60 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      list_assignable_lecturers: {
+        Args: { target_department_id?: string; target_institution_id: string }
+        Returns: {
+          department_id: string
+          email: string
+          full_name: string
+          user_id: string
+        }[]
+      }
+      search_courses: {
+        Args: {
+          department_filter?: string
+          page_number?: number
+          page_size?: number
+          search_field?: string
+          search_term?: string
+        }
+        Returns: {
+          course_code: string
+          course_level: string
+          course_title: string
+          credit_units: number
+          department_id: string
+          id: string
+          institution_id: string
+          status: string
+          total_count: number
+        }[]
+      }
+      search_students: {
+        Args: {
+          department_filter?: string
+          level_filter?: string
+          page_number?: number
+          page_size?: number
+          search_field?: string
+          search_term?: string
+          status_filter?: string
+        }
+        Returns: {
+          admission_year: number
+          current_level: string
+          department_id: string
+          first_name: string
+          id: string
+          institution_id: string
+          last_name: string
+          matric_number: string
+          middle_name: string
+          programme: string
+          student_status: string
+          total_count: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

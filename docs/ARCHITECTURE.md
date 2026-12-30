@@ -1,4 +1,4 @@
-# SEAAS — Architecture (Build 02)
+# SEAAS — Architecture (Build 03)
 
 ## Product identity
 
@@ -20,7 +20,7 @@
 - `src/lib/supabase/server.ts`: request-scoped server client using Next.js cookies.
 - `src/lib/supabase/proxy.ts`: session refresh and cache-header propagation.
 - `src/lib/supabase/database.types.ts`: generated public schema types.
-- No service-role key or secret key is used by Build 02.
+- Build 02 browser/server clients use the publishable key only. Build 03 student-photo upload uses the service-role credential exclusively inside the Supabase Edge Function runtime for Storage operations; it is absent from the Next.js runtime, tracked source and browser bundle.
 
 ## Authentication and authorization
 
@@ -34,14 +34,24 @@
 
 ## Database security
 
-The public schema contains only the identity and authorization foundation: profiles, institutions, departments, roles, permissions, role_permissions and user_memberships. All seven tables have RLS enabled. The `private` schema is not exposed through PostgREST and contains narrowly scoped SECURITY DEFINER functions for verified-user and permission evaluation.
+The public schema reuses the Build 02 identity and authorization foundation (profiles, institutions, departments, roles, permissions, role_permissions, user_memberships) and adds academic_sessions, semesters, courses, students and lecturer_assignments. Every new public table has RLS enabled and explicit authenticated grants. The private schema is not exposed through PostgREST and contains narrowly scoped SECURITY DEFINER authorization, validation and audit functions.
 
 The `user_memberships` foreign key ties each department to its institution. A trigger enforces role scope: platform admins are platform-wide, institution admins are institution-wide, and all other current roles require a department scope. Active duplicate memberships are rejected by a unique index.
+
+## Academic domain
+
+- Institutions and departments remain the Build 02 tables; no duplicate organisational hierarchy is introduced.
+- Academic sessions and semesters are institution-scoped. A partial unique index allows one current session per institution; semester dates are constrained to the parent session. Institution administrators alone can write shared calendar records; department administrators have read-only access. Only institution administrators can create or modify shared calendar records; department administrators retain scoped read access.
+- Courses and students are department-scoped with composite (department_id, institution_id) foreign keys. Matriculation numbers and course codes are case-insensitively unique in their institutional/departmental scopes.
+- Student rows are institutional records and are not Supabase Auth identities.
+- Lecturer assignments reference existing Auth users, active lecturer/coordinator memberships, courses and academic sessions. Assignment scope is immutable; revocation preserves history. Lecturer RLS reads revalidate active verified membership on every request, so a stale assignment cannot preserve direct Data API access after membership suspension.
+- private.academic_audit_log records actor, action, entity, record ID, scope and changed field names. It does not store student field values.
+- Student photographs live in the private student-photos Storage bucket. The authenticated Supabase Edge Function validates image signature and size before using its server-only Storage client; direct client uploads are blocked. Profile pages use 60-second signed URLs.
 
 ## Caching
 
 The Proxy propagates Supabase SSR cache-control headers when refreshing cookies and explicitly sets `Cache-Control: private, no-store` for requests with verified claims. Authenticated pages and responses must not be publicly cached. Future Route Handlers should set `Cache-Control: private, no-store` for user-specific responses.
 
-## Build 02 boundary
+## Build 03 boundary
 
-This build does not introduce students, courses, course registrations, examinations, OCR, camera access, attendance, script tracking, grading, analytics, or student-facing portal functionality. Course-specific assignment records will be introduced alongside the course domain.
+No course registrations, CSV/Excel imports, examination creation, OCR, camera scanning, attendance, script tracking, grading, results approval, hardware detection or student portal are included.

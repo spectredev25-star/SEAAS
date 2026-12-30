@@ -163,7 +163,9 @@ Configure a production SMTP provider, email templates, Auth rate limits and CAPT
 
 ## Database isolation test
 
-The SQL integration test is stored at `supabase/tests/rls_authz.sql`. Run it only against an isolated test database using the Supabase SQL Editor or a trusted PostgreSQL session. It creates transaction-scoped test identities, switches to the `authenticated` database role with test JWT subject claims, checks cross-scope access and write denial, and finishes with `ROLLBACK`. The test was run against the SEAAS project; fixture counts were checked afterward and were zero. It is not yet wired into GitHub Actions.
+The SQL integration test is stored at `supabase/tests/rls_authz.sql`. GitHub Actions runs it on an isolated PostgreSQL 17 service after applying every committed migration. `supabase/tests/ci_bootstrap.sql` supplies only the minimum Auth schema/roles required by the migrations; the database is disposable and contains synthetic identities only. The test switches between separate authenticated identities and the anonymous role, checks institution and department boundaries, privilege-escalation attempts, profile self-update limits and membership write denial, and finishes with `ROLLBACK`.
+
+The same test was previously run against the connected SEAAS Supabase project in a rollback-only transaction. The project was checked afterward and still contained zero Auth users, institutions and departments. The GitHub CI database is a real PostgreSQL integration environment, but it does not validate Supabase-hosted email delivery or project dashboard settings.
 
 ## Known limitations
 

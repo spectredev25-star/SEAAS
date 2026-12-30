@@ -4,7 +4,7 @@
 
 SEAAS is a security-conscious examination access and assessment platform for higher education. The initial deployment is department-first, with explicit institutional scope for future multi-department and multi-institution operation.
 
-> **Current milestone: Build 02 — Authentication & Role-Based Access Control.**
+> **Current milestone: Build 03 — Department & Academic Management (final verification in progress).**
 
 ## Stack
 
@@ -49,6 +49,10 @@ SEAAS is a security-conscious examination access and assessment platform for hig
 
 See [Authentication and provisioning](docs/AUTHENTICATION.md), [Architecture](docs/ARCHITECTURE.md), and [Security](docs/SECURITY.md).
 
-## Build 02 scope boundary
+## Build 03 academic management
 
-This build does not create students, courses, course registrations, examinations, OCR, attendance, script tracking, grading, analytics, or student-facing portal functionality. Course-specific assignment enforcement will be introduced with the course domain in a later build.
+Build 03 reuses the Build 02 institution and department records and adds academic sessions, semesters, courses, institutional student records and lecturer/course assignments. Academic data is protected by institution- and department-scoped RLS policies. Department administrators can view the shared institution calendar, while institution administrators alone can modify sessions and semesters. Student photographs use a private Storage bucket and short-lived signed URLs.
+
+The build does not include course registration, CSV/Excel imports, examination creation, OCR, camera scanning, attendance, script tracking, grading, results approval, hardware detection or a student portal.
+
+See docs/DATABASE.md, docs/ARCHITECTURE.md and docs/SECURITY.md for the academic schema, permissions, RLS and storage model. Build 04 has not started.

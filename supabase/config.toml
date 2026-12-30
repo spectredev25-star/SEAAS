@@ -1,0 +1,2 @@
+[functions.student-photo-upload]
+verify_jwt = true

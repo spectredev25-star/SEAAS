@@ -2,7 +2,7 @@ name: SEAAS CI
 
 on:
   push:
-    branches: [main, "build-02/**"]
+    branches: [main, "build-02/**", "build-03/**"]
   pull_request:
     branches: [main]
 
@@ -118,6 +118,14 @@ jobs:
       - name: Verify Git object format
         shell: bash
         run: test "$(git rev-parse --show-object-format)" = "sha256"
+      - name: Set up Deno for Supabase Edge Functions
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check student photo Edge Function
+        run: deno check --node-modules-dir=auto supabase/functions/student-photo-upload/index.ts
+      - name: Test student photo signature and size validation
+        run: deno test supabase/functions/student-photo-upload/image-validation_test.ts
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -141,11 +149,63 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder_for_build_only
           APP_URL: https://seaas.example.invalid
+      - name: Privileged credential and environment-file scan
+        run: pnpm security:check
       - name: Dependency audit
         run: pnpm audit --audit-level high
 
+  rls-integration:
+    name: PostgreSQL RLS integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: seaas_ci_only
+          POSTGRES_DB: seaas_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d seaas_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    permissions:
+      contents: read
+    steps:
+      - name: Configure SHA-256 for the runner checkout
+        shell: bash
+        run: |
+          git config --global init.defaultObjectFormat sha256
+          test "$(git config --global --get init.defaultObjectFormat)" = "sha256"
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Bootstrap isolated Supabase Auth compatibility schema
+        env:
+          PGPASSWORD: seaas_ci_only
+        run: psql -h 127.0.0.1 -U postgres -d seaas_test -v ON_ERROR_STOP=1 -f supabase/tests/ci_bootstrap.sql
+      - name: Apply every committed database migration
+        shell: bash
+        env:
+          PGPASSWORD: seaas_ci_only
+        run: |
+          for migration in supabase/migrations/*.sql; do
+            echo "Applying ${migration}"
+            psql -h 127.0.0.1 -U postgres -d seaas_test -v ON_ERROR_STOP=1 -f "${migration}"
+          done
+      - name: Execute scoped RLS and privilege-escalation tests
+        env:
+          PGPASSWORD: seaas_ci_only
+        run: psql -h 127.0.0.1 -U postgres -d seaas_test -v ON_ERROR_STOP=1 -f supabase/tests/rls_authz.sql
+
   browser:
-    name: Playwright authentication shell tests
+    name: Playwright authentication and academic route protection tests
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: quality
@@ -183,6 +243,8 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder_for_build_only
           APP_URL: https://seaas.example.invalid
+      - name: Browser bundle credential scan
+        run: pnpm security:check
       - name: Browser shell tests
         run: pnpm test:e2e
         env:
