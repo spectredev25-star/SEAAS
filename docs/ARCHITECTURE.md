@@ -2,7 +2,7 @@
 
 ## Product identity
 
-**SEAAS** means **Smart Examination Access and Assessment System**. The initial deployment is department-first, with explicit institution and department boundaries for future multi-institution operation.
+**SEAAS** means **Smart Examination Access & Assessment System**. The initial deployment is department-first, with explicit institution and department boundaries for future multi-institution operation.
 
 ## Runtime architecture
 
