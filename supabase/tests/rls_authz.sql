@@ -841,4 +841,158 @@ begin
 end;
 $academic$;
 
+
+-- Build 04: scoped import lifecycle, server-side validation, atomic commit and registration integrity.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+
+do $build04$
+begin
+  if not private.has_permission('department.student_import.manage',
+    '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then
+    raise exception 'Department student import permission was not seeded';
+  end if;
+  if private.has_permission('department.student_import.manage',
+    '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002') then
+    raise exception 'Department student import permission escaped scope';
+  end if;
+  if has_table_privilege(current_user, 'private.import_audit_log', 'SELECT') then
+    raise exception 'Build 04 import audit log is exposed to authenticated users';
+  end if;
+  if has_table_privilege(current_user, 'public.import_batches', 'UPDATE') then
+    raise exception 'Import batch lifecycle can be changed outside the guarded RPC';
+  end if;
+end;
+$build04$;
+
+insert into public.import_batches (
+  id, institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by
+) values (
+  '90000000-0000-4000-8000-000000000001',
+  '20000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000001',
+  'students', 'students.csv', repeat('a', 64), '10000000-0000-4000-8000-000000000001'
+);
+select public.transition_import_batch(
+  '90000000-0000-4000-8000-000000000001', 'validating'
+);
+
+insert into public.import_batch_rows(batch_id, row_number, raw_data, mapped_data)
+values (
+  '90000000-0000-4000-8000-000000000001', 1,
+  '{"Matric No":"SEAAS/27/004","First Name":"Import","Last Name":"Student"}'::jsonb,
+  '{"matric_number":"SEAAS/27/004","first_name":"Import","last_name":"Student","programme":"Computer Science","current_level":"100","admission_year":"2027","student_status":"active"}'::jsonb
+);
+select public.validate_import_batch_row(
+  '90000000-0000-4000-8000-000000000001',
+  (select id from public.import_batch_rows where batch_id = '90000000-0000-4000-8000-000000000001'),
+  '{"matric_number":"SEAAS/27/004","first_name":"Import","last_name":"Student","programme":"Computer Science","current_level":"100","admission_year":"2027","student_status":"active"}'::jsonb
+);
+select public.transition_import_batch(
+  '90000000-0000-4000-8000-000000000001', 'awaiting_approval', 1, 1, 0, 0
+);
+select public.decide_import_batch('90000000-0000-4000-8000-000000000001', 'approved', 'Validated test batch');
+select public.commit_import_batch('90000000-0000-4000-8000-000000000001');
+
+do $build04$
+begin
+  if not exists (select 1 from public.students where institution_id = '20000000-0000-4000-8000-000000000001'
+    and department_id = '30000000-0000-4000-8000-000000000001' and matric_number = 'SEAAS/27/004') then
+    raise exception 'Approved student import did not create the expected scoped student';
+  end if;
+  if not exists (select 1 from public.import_batches where id = '90000000-0000-4000-8000-000000000001'
+    and status = 'completed' and created_rows = 1) then
+    raise exception 'Student import batch did not complete with the expected counts';
+  end if;
+end;
+$build04$;
+
+insert into public.import_batches (
+  id, institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by, import_options
+) values (
+  '90000000-0000-4000-8000-000000000002',
+  '20000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000001',
+  'course_registrations', 'registrations.csv', repeat('b', 64),
+  '10000000-0000-4000-8000-000000000001',
+  '{"academic_session_id":"40000000-0000-4000-8000-000000000001","semester_id":"50000000-0000-4000-8000-000000000001"}'::jsonb
+);
+select public.transition_import_batch('90000000-0000-4000-8000-000000000002', 'validating');
+insert into public.import_batch_rows(batch_id, row_number, raw_data, mapped_data)
+values (
+  '90000000-0000-4000-8000-000000000002', 1,
+  '{"Matric No":"SEAAS/26/001","Course Code":"CSC101"}'::jsonb,
+  '{"matric_number":"SEAAS/26/001","course_code":"CSC101","status":"registered"}'::jsonb
+);
+select public.validate_import_batch_row(
+  '90000000-0000-4000-8000-000000000002',
+  (select id from public.import_batch_rows where batch_id = '90000000-0000-4000-8000-000000000002'),
+  '{"matric_number":"SEAAS/26/001","course_code":"CSC101","status":"registered"}'::jsonb
+);
+select public.transition_import_batch('90000000-0000-4000-8000-000000000002', 'awaiting_approval', 1, 1, 0, 0);
+select public.decide_import_batch('90000000-0000-4000-8000-000000000002', 'approved', 'Validated registration batch');
+select public.commit_import_batch('90000000-0000-4000-8000-000000000002');
+
+do $build04$
+begin
+  if not exists (
+    select 1 from public.course_registrations
+    where student_id = '70000000-0000-4000-8000-000000000001'
+      and course_id = '60000000-0000-4000-8000-000000000001'
+      and academic_session_id = '40000000-0000-4000-8000-000000000001'
+      and semester_id = '50000000-0000-4000-8000-000000000001'
+      and status = 'registered'
+  ) then
+    raise exception 'Approved course registration import did not create the expected registration';
+  end if;
+  if not exists (select 1 from public.import_batches where id = '90000000-0000-4000-8000-000000000002'
+    and status = 'completed' and created_rows = 1) then
+    raise exception 'Registration import batch did not complete with the expected counts';
+  end if;
+end;
+$build04$;
+
+-- A repeated registration tuple is rejected by the database unique constraint.
+do $build04$
+begin
+  begin
+    insert into public.course_registrations (
+      institution_id, department_id, student_id, course_id, academic_session_id, semester_id,
+      status, status_reason, created_by, updated_by
+    ) values (
+      '20000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000001',
+      '70000000-0000-4000-8000-000000000001',
+      '60000000-0000-4000-8000-000000000001',
+      '40000000-0000-4000-8000-000000000001',
+      '50000000-0000-4000-8000-000000000001',
+      'registered', 'duplicate test', '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000001'
+    );
+    raise exception 'Duplicate course registration tuple was accepted';
+  exception when unique_violation then null;
+  end;
+end;
+$build04$;
+
+-- Department administrators cannot create batches or registrations in another department.
+do $build04$
+begin
+  begin
+    insert into public.import_batches (
+      institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by
+    ) values (
+      '20000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000002',
+      'students', 'cross-department.csv', repeat('c', 64),
+      '10000000-0000-4000-8000-000000000001'
+    );
+    raise exception 'Cross-department import batch was accepted';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$build04$;
+
+reset role;
+
 rollback;
