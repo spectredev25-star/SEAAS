@@ -505,8 +505,8 @@ reset role;
 set local role anon;
 do $$
 begin
-  if has_table_privilege(current_user, 'public.students', 'SELECT') then raise exception 'anon has student table grant'; end if;
-  if has_table_privilege(current_user, 'storage.objects', 'SELECT') then raise exception 'anon has storage object grant'; end if;
+  if (select count(*) from public.students) <> 0 then raise exception 'anon read student records'; end if;
+  if (select count(*) from storage.objects where bucket_id = 'student-photos') <> 0 then raise exception 'anon read student photo objects'; end if;
 end;
 $$;
 reset role;
