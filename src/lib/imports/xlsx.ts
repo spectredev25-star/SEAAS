@@ -161,7 +161,7 @@ function readXml(buffer: Buffer, entries: Map<string, ZipEntry>, name: string): 
 }
 
 function decodeXml(value: string): string {
-  const decoded = value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, code: string) => {
+  const decoded = value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_entity, code: string) => {
     const lower = code.toLowerCase();
     if (lower === "amp") return "&";
     if (lower === "lt") return "<";
