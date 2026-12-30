@@ -98,6 +98,71 @@ begin
 end;
 $$;
 
+-- Build 03 synthetic academic fixtures; the enclosing transaction rolls all of these back.
+insert into public.academic_sessions (id, institution_id, name, start_date, end_date, status, is_current) values
+  ('40000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '2026/2027', '2026-09-01', '2027-07-31', 'active', true),
+  ('40000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', '2026/2027', '2026-09-01', '2027-07-31', 'active', true);
+insert into public.semesters (id, institution_id, academic_session_id, name, semester_number, start_date, end_date) values
+  ('50000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'First Semester', 1, '2026-09-01', '2027-01-31');
+insert into public.courses (id, institution_id, department_id, course_code, course_title, credit_units, course_level) values
+  ('60000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'CSC101', 'Introduction to Computing', 3, '100'),
+  ('60000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002', 'MTH101', 'Foundations of Mathematics', 3, '100'),
+  ('60000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000003', 'BIO101', 'Biology Foundations', 3, '100');
+insert into public.students (id, institution_id, department_id, matric_number, first_name, last_name, programme, current_level, admission_year) values
+  ('70000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'SEAAS/26/001', 'Test', 'Student A1', 'Computer Science', '100', 2026),
+  ('70000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002', 'SEAAS/26/002', 'Test', 'Student A2', 'Mathematics', '100', 2026),
+  ('70000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000003', 'SEAAS/26/003', 'Test', 'Student B1', 'Biology', '100', 2026);
+
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+insert into public.lecturer_assignments (
+  id, institution_id, department_id, lecturer_user_id, course_id,
+  academic_session_id, semester_id, assigned_by
+) values (
+  '80000000-0000-4000-8000-000000000001',
+  '20000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000002',
+  '60000000-0000-4000-8000-000000000001',
+  '40000000-0000-4000-8000-000000000001',
+  '50000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000001'
+);
+
+do $
+begin
+  begin
+    insert into public.students (institution_id, department_id, matric_number, first_name, last_name, programme, current_level, admission_year)
+    values ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'seaas/26/001', 'Duplicate', 'Matric', 'Computer Science', '100', 2026);
+    raise exception 'Expected case-insensitive matriculation number duplicate to fail';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.courses (institution_id, department_id, course_code, course_title, credit_units, course_level)
+    values ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'csc101', 'Duplicate Course', 3, '100');
+    raise exception 'Expected case-insensitive course-code duplicate to fail';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.courses (institution_id, department_id, course_code, course_title, credit_units, course_level)
+    values ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000003', 'PHY101', 'Invalid Cross Institution Course', 3, '100');
+    raise exception 'Expected composite department/institution foreign key to fail';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.semesters (institution_id, academic_session_id, name, start_date, end_date)
+    values ('20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'Out of range', '2027-08-01', '2027-09-01');
+    raise exception 'Expected semester outside parent session to fail';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.lecturer_assignments (institution_id, department_id, lecturer_user_id, course_id, academic_session_id, assigned_by)
+    values ('20000000-0000-0000-0000-000000000001', '30000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000003', '60000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001');
+    raise exception 'Expected lecturer from another department to be rejected';
+  exception when check_violation then null;
+  end;
+end;
+$;
+
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 set local role authenticated;
 
@@ -343,5 +408,110 @@ begin
   end loop;
 end;
 $rls$;
+
+
+-- Build 03: department administrator can manage only their own academic records.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.students) <> 1 then raise exception 'Department admin crossed student department boundary'; end if;
+  if (select count(*) from public.courses) <> 1 then raise exception 'Department admin crossed course department boundary'; end if;
+  if (select count(*) from public.academic_sessions) <> 1 then raise exception 'Department admin saw another institution academic session'; end if;
+  if not private.has_permission('department.students.manage', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then raise exception 'Department student permission missing'; end if;
+  if private.has_permission('department.students.manage', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002') then raise exception 'Department student permission escaped scope'; end if;
+  if has_table_privilege(current_user, 'private.academic_audit_log', 'SELECT') then raise exception 'Audit log exposed to authenticated user'; end if;
+  if has_table_privilege(current_user, 'public.students', 'DELETE') then raise exception 'Student delete grant unexpectedly exists'; end if;
+end;
+$$;
+-- Department administrators can upload only to a student in their own department.
+insert into storage.objects (bucket_id, name) values (
+  'student-photos',
+  '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp'
+);
+do $$
+begin
+  begin
+    insert into storage.objects (bucket_id, name) values (
+      'student-photos',
+      '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000002/70000000-0000-4000-8000-000000000002/avatar.webp'
+    );
+    raise exception 'Expected cross-department student photo upload to be denied';
+  exception when insufficient_privilege then null;
+  end;
+  if (select count(*) from storage.objects where bucket_id = 'student-photos') <> 1 then
+    raise exception 'Department admin can enumerate another department photos';
+  end if;
+end;
+$$;
+reset role;
+
+-- Institution administrator can manage all academic records within their institution, not another institution.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.students) <> 2 then raise exception 'Institution admin cannot read all institution students'; end if;
+  if (select count(*) from public.courses) <> 2 then raise exception 'Institution admin cannot read all institution courses'; end if;
+  if (select count(*) from public.academic_sessions) <> 1 then raise exception 'Institution admin crossed institution session boundary'; end if;
+  if private.has_permission('institution.students.manage', '20000000-0000-4000-8000-000000000002') then raise exception 'Institution admin received cross-institution permission'; end if;
+end;
+$$;
+reset role;
+
+-- Lecturer sees only assigned course/session context and no student directory.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.courses) <> 1 then raise exception 'Lecturer cannot see exactly the assigned course'; end if;
+  if (select count(*) from public.students) <> 0 then raise exception 'Lecturer can read student directory'; end if;
+  if (select count(*) from public.lecturer_assignments) <> 1 then raise exception 'Lecturer cannot read own assignment'; end if;
+  if has_table_privilege(current_user, 'public.students', 'INSERT') then raise exception 'Lecturer has student insert grant'; end if;
+  if has_table_privilege(current_user, 'public.academic_sessions', 'INSERT') then raise exception 'Lecturer has academic session insert grant'; end if;
+end;
+$$;
+reset role;
+
+-- Platform administrator can manage institutions but receives no academic/student records.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000005', true);
+set local role authenticated;
+do $$
+begin
+  if (select count(*) from public.students) <> 0 or (select count(*) from public.courses) <> 0 then
+    raise exception 'Platform administrator received implicit academic data access';
+  end if;
+  if (select count(*) from public.academic_sessions) <> 0 then raise exception 'Platform administrator read academic sessions'; end if;
+end;
+$$;
+reset role;
+
+-- Anonymous and missing-subject requests cannot read academic data or student photos.
+set local role anon;
+do $$
+begin
+  if has_table_privilege(current_user, 'public.students', 'SELECT') then raise exception 'anon has student table grant'; end if;
+  if has_table_privilege(current_user, 'storage.objects', 'SELECT') then raise exception 'anon has storage object grant'; end if;
+end;
+$$;
+reset role;
+
+-- Check current-session uniqueness and current status invariants.
+do $$
+begin
+  begin
+    insert into public.academic_sessions (institution_id, name, start_date, end_date, status, is_current)
+    values ('20000000-0000-4000-8000-000000000001', 'Duplicate current', '2027-08-01', '2028-07-31', 'active', true);
+    raise exception 'Expected one-current-session constraint to reject duplicate';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.academic_sessions (institution_id, name, start_date, end_date, status, is_current)
+    values ('20000000-0000-4000-8000-000000000001', 'Invalid current', '2027-08-01', '2028-07-31', 'planned', true);
+    raise exception 'Expected current-session status constraint to reject planned session';
+  exception when check_violation then null;
+  end;
+end;
+$$;
 
 rollback;
