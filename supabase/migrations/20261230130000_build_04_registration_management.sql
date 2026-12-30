@@ -237,17 +237,6 @@ using (exists (
       ))
     )
 ));
-create policy import_batch_rows_insert_scoped
-on public.import_batch_rows for insert to authenticated
-with check (
-  row_status = 'pending' and target_record_id is null
-  and validation_errors = '[]'::jsonb
-  and exists (
-    select 1 from public.import_batches b
-    where b.id = batch_id and b.uploaded_by = (select auth.uid()) and b.status = 'validating'
-  )
-);
-
 create policy import_approvals_select_scoped
 on public.import_approvals for select to authenticated
 using (exists (select 1 from public.import_batches b where b.id = batch_id));
@@ -396,8 +385,7 @@ revoke all on table public.import_batches, public.import_batch_rows, public.impo
   public.import_mapping_templates, public.course_registrations from anon, authenticated;
 grant select on public.import_batches, public.import_batch_rows, public.import_approvals,
   public.import_mapping_templates, public.course_registrations to authenticated;
-grant insert on public.import_batches, public.import_batch_rows, public.import_approvals,
-  public.import_mapping_templates, public.course_registrations to authenticated;
+grant insert on public.import_batches, public.import_mapping_templates, public.course_registrations to authenticated;
 grant update (template_name, column_mapping) on public.import_mapping_templates to authenticated;
 grant update (status, status_reason, updated_by) on public.course_registrations to authenticated;
 
@@ -1150,7 +1138,7 @@ set search_path = ''
 as $validate$
 declare
   batch public.import_batches%rowtype;
-  item record;
+  validation_item record;
   processed_count integer := 0;
 begin
   if (select auth.uid()) is null then
@@ -1167,20 +1155,20 @@ begin
     raise exception 'Import batch is not available for validation' using errcode = '42501';
   end if;
   if exists (
-    select 1 from pg_catalog.jsonb_array_elements(target_rows) as item(value)
-    where nullif(item.value->>'row_id', '') is null
-      or pg_catalog.jsonb_typeof(item.value->'mapped_data') <> 'object'
+    select 1 from pg_catalog.jsonb_array_elements(target_rows) as input_row(value)
+    where nullif(input_row.value->>'row_id', '') is null
+      or pg_catalog.jsonb_typeof(input_row.value->'mapped_data') <> 'object'
   ) then
     raise exception 'Every mapped row requires a row ID and JSON object' using errcode = '22023';
   end if;
 
-  for item in
-    select value from pg_catalog.jsonb_array_elements(target_rows)
+  for validation_item in
+    select value as mapped_row from pg_catalog.jsonb_array_elements(target_rows)
   loop
     perform private.validate_import_batch_row(
       target_batch_id,
-      (item.value->>'row_id')::uuid,
-      item.value->'mapped_data'
+      (validation_item.mapped_row->>'row_id')::uuid,
+      validation_item.mapped_row->'mapped_data'
     );
     processed_count := processed_count + 1;
   end loop;
