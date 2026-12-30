@@ -51,7 +51,7 @@ export async function requestPasswordResetAction(
     if (process.env.NODE_ENV === "production" && baseUrl.protocol !== "https:") {
       return { kind: "error", message: "Password recovery is temporarily unavailable." };
     }
-    const callback = new URL("/auth/callback", baseUrl);
+    const callback = new URL("/auth/confirm", baseUrl);
     callback.searchParams.set("next", "/reset-password");
     redirectTo = callback.toString();
   } catch {
