@@ -38,7 +38,7 @@ export default async function LecturerAssignmentsPage({ searchParams }: { search
     ));
     return results.flatMap((r) => r.data ?? []);
   }));
-  const lecturerDirectory = Array.from(new Map(lecturerResults.flat().map((l) => [l.user_id, l])).values());
+  const lecturerDirectory = Array.from(new Map(lecturerResults.flat().map((l) => [l.user_id, l] as const)).values());
   const canAssign = manageableDepartments.length > 0;
   return <>
     <AcademicHeading title="Lecturer assignments" description="Assign verified lecturers or course coordinators to active courses and academic sessions. Assignments are scoped, auditable and revoked rather than deleted." />
