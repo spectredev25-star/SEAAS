@@ -15,8 +15,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
   const sessions = sessionResult.data ?? [];
   const institutions = institutionResult.data ?? [];
   const manageable = institutions.filter((i) =>
-    canAccessPermission(identity.memberships, PERMISSIONS.institutionAcademicSessionsManage, { institutionId: i.id }) ||
-    identity.memberships.some((m) => !!m.departmentId && m.institutionId === i.id && m.permissions.includes(PERMISSIONS.departmentAcademicSessionsManage))
+    canAccessPermission(identity.memberships, PERMISSIONS.institutionAcademicSessionsManage, { institutionId: i.id })
   );
   return <>
     <AcademicHeading title="Academic sessions" description="Define institution-specific academic calendars. Only one session may be marked current per institution; calendar dates are not globally fixed." />
