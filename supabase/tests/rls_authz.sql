@@ -21,7 +21,16 @@ insert into auth.users (
   ('10000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'rls-lecturer-a@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Lecturer A"}', now(), now()),
   ('10000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'rls-dept-admin-a2@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Department Admin A2"}', now(), now()),
   ('10000000-0000-4000-8000-000000000004', 'authenticated', 'authenticated', 'rls-institution-admin@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Institution Admin"}', now(), now()),
-  ('10000000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'rls-platform-admin@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Platform Admin"}', now(), now());
+  ('10000000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'rls-platform-admin@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Platform Admin"}', now(), now()),
+  ('10000000-0000-4000-8000-000000000006', 'authenticated', 'authenticated', 'rls-long-name@example.test', '', now(), '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', repeat('X', 200)), now(), now());
+
+do $
+begin
+  if (select char_length(full_name) from public.profiles where id = '10000000-0000-4000-8000-000000000006') <> 160 then
+    raise exception 'Auth profile trigger did not bound untrusted display metadata';
+  end if;
+end;
+$;
 
 update public.profiles set account_status = 'active'
 where id in (
