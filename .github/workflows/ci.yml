@@ -141,6 +141,8 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder_for_build_only
           APP_URL: https://seaas.example.invalid
+      - name: Privileged credential and environment-file scan
+        run: pnpm security:check
       - name: Dependency audit
         run: pnpm audit --audit-level high
 
@@ -228,6 +230,8 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder_for_build_only
           APP_URL: https://seaas.example.invalid
+      - name: Browser bundle credential scan
+        run: pnpm security:check
       - name: Browser shell tests
         run: pnpm test:e2e
         env:
