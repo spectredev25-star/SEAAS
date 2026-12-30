@@ -9,23 +9,25 @@ export default async function CoursesPage({ searchParams }: { searchParams: Prom
   const identity = await requireAppIdentity();
   const params = await searchParams;
   const supabase = await createClient();
-  const [departmentResult, courseResult, institutionResult] = await Promise.all([
+  const [departmentResult, institutionResult] = await Promise.all([
     supabase.from("departments").select("id,institution_id,name").order("name").limit(200),
-    supabase.from("courses").select("id,institution_id,department_id,course_code,course_title,credit_units,course_level,status").order("course_code").limit(500),
     supabase.from("institutions").select("id,name").order("name").limit(100),
   ]);
   const departments = departmentResult.data ?? [];
   const institutions = institutionResult.data ?? [];
-  const allCourses = courseResult.data ?? [];
   const q = (params.q ?? "").trim().slice(0, 80);
   const field = params.field === "title" ? "title" : "code";
-  const filtered = allCourses.filter((c) =>
-    (!params.department || c.department_id === params.department) &&
-    (!q || (field === "code" ? c.course_code.toLowerCase().includes(q.toLowerCase()) : c.course_title.toLowerCase().includes(q.toLowerCase())))
-  );
-  const page = Math.max(1, Math.min(1000, Number(params.page) || 1));
+  const page = Math.max(1, Math.min(100000, Number(params.page) || 1));
   const pageSize = 25;
-  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const { data: pageRows } = await supabase.rpc("search_courses", {
+    search_term: q || null,
+    search_field: field,
+    department_filter: params.department || null,
+    page_number: page,
+    page_size: pageSize,
+  });
+  const courses = pageRows ?? [];
+  const totalCount = courses[0]?.total_count ?? 0;
   const manageable = departments.filter((d) =>
     canAccessPermission(identity.memberships, PERMISSIONS.institutionCoursesManage, d.institution_id) ||
     canAccessPermission(identity.memberships, PERMISSIONS.departmentCoursesManage, d.institution_id, d.id)
@@ -55,11 +57,11 @@ export default async function CoursesPage({ searchParams }: { searchParams: Prom
         <div className="flex items-end"><AcademicSubmit>Apply filters</AcademicSubmit></div>
       </form>
     </AcademicPanel>
-    <AcademicPanel title="Courses" description={filtered.length + " visible records · Page " + page}>
-      <AcademicRows rows={pageRows.map((c) => ({ id: c.id, title: c.course_code + " · " + c.course_title, subtitle: departments.find((d) => d.id === c.department_id)?.name ?? "Department", meta: c.credit_units + " credit units · Level " + c.course_level, status: c.status }))} empty="No courses match the current filters." />
+    <AcademicPanel title="Courses" description={totalCount + " visible records · Page " + page}>
+      <AcademicRows rows={courses.map((c) => ({ id: c.id, title: c.course_code + " · " + c.course_title, subtitle: departments.find((d) => d.id === c.department_id)?.name ?? "Department", meta: c.credit_units + " credit units · Level " + c.course_level, status: c.status }))} empty="No courses match the current filters." />
       <div className="mt-4 flex items-center justify-between text-sm">
         <Link aria-disabled={page <= 1} className={page <= 1 ? "pointer-events-none text-zinc-700" : "text-orange-400"} href={"?q=" + encodeURIComponent(q) + "&field=" + field + "&department=" + (params.department ?? "") + "&page=" + Math.max(1, page - 1)}>Previous</Link>
-        <span className="text-xs text-zinc-600">{page} / {Math.max(1, Math.ceil(filtered.length / pageSize))}</span>
+        <span className="text-xs text-zinc-600">{page} / {Math.max(1, Math.ceil(totalCount / pageSize))}</span>
         <Link aria-disabled={page >= Math.ceil(filtered.length / pageSize)} className={page >= Math.ceil(filtered.length / pageSize) ? "pointer-events-none text-zinc-700" : "text-orange-400"} href={"?q=" + encodeURIComponent(q) + "&field=" + field + "&department=" + (params.department ?? "") + "&page=" + (page + 1)}>Next</Link>
       </div>
     </AcademicPanel>
