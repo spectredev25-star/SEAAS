@@ -16,8 +16,8 @@ export default async function StudentProfilePage({ params, searchParams }: { par
     .select("id,institution_id,department_id,matric_number,first_name,middle_name,last_name,gender,programme,current_level,admission_year,student_status,photo_path,created_at,updated_at")
     .eq("id", id).maybeSingle();
   if (error || !student) notFound();
-  const canEdit = canAccessPermission(identity.memberships, PERMISSIONS.institutionStudentsManage, student.institution_id) ||
-    canAccessPermission(identity.memberships, PERMISSIONS.departmentStudentsManage, student.institution_id, student.department_id);
+  const canEdit = canAccessPermission(identity.memberships, PERMISSIONS.institutionStudentsManage, { institutionId: student.institution_id }) ||
+    canAccessPermission(identity.memberships, PERMISSIONS.departmentStudentsManage, { institutionId: student.institution_id, departmentId: student.department_id });
   const photoUrl = await getStudentPhotoUrl(student.id);
   return <>
     <AcademicHeading title="Student profile" description="Institutional student record. This profile is not an authentication account or student portal." />
