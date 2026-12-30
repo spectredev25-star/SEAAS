@@ -1,5 +1,5 @@
 export type ImportType = "students" | "course_registrations";
-export type CsvTable = { headers: string[]; rows: string[][]; delimiter: "," | ";" | "\t" };
+export type CsvTable = { headers: string[]; rows: string[][]; delimiter: "," | ";" | "\t" | "xlsx";
 
 const MAX_CHARACTERS = 10 * 1024 * 1024;
 const MAX_ROWS = 25_000;
