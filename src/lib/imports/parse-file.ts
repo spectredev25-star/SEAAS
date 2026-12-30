@@ -1,5 +1,3 @@
-import "server-only";
-
 import { createHash } from "node:crypto";
 import { parseCsv, type CsvTable } from "./csv";
 import { parseXlsx } from "./xlsx";
