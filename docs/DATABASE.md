@@ -72,7 +72,7 @@ private.academic_audit_log is an append-only trigger target. It records actor, a
 11. 20261230120053_build_03_immutable_record_fields.sql — immutable record IDs and creation timestamps.
 12. 20261230122824_build_03_active_lecturer_membership_guard.sql — require active verified lecturer membership for assignment-scoped RLS reads and lock parent sessions during semester date validation.\n13. 20261230123500_build_03_institution_calendar_admin_only.sql — restrict shared academic session and semester writes to institution administrators.
 
-All thirteen Build 03 migrations are applied to the connected SEAAS Supabase project. The student-photo-upload Edge Function is deployed and ACTIVE with JWT verification enabled. No student, course, semester, session or assignment sample rows were retained.
+All fourteen Build 03 migrations are applied to the connected SEAAS Supabase project. The student-photo-upload Edge Function is deployed and ACTIVE with JWT verification enabled. No student, course, semester, session or assignment sample rows were retained.
 
 ## Testing
 
