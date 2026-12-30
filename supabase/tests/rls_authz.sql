@@ -702,6 +702,20 @@ begin
     raise exception 'Revoked assignment was reactivated';
   exception when check_violation then null;
   end;
+  begin
+    update public.lecturer_assignments
+    set id = '80000000-0000-4000-8000-000000000099'
+    where id = '80000000-0000-4000-8000-000000000001';
+    raise exception 'Assignment record ID was modified';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.lecturer_assignments
+    set created_at = now() - interval '1 year'
+    where id = '80000000-0000-4000-8000-000000000001';
+    raise exception 'Assignment creation timestamp was modified';
+  exception when check_violation then null;
+  end;
 end;
 $academic$;
 reset role;
