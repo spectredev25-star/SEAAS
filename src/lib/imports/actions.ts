@@ -217,7 +217,10 @@ export async function mapAndValidateImport(form: FormData): Promise<void> {
       target_batch_id: batchId,
       target_rows: chunk as unknown as Json,
     });
-    if (error) redirect(IMPORT_PATH + "/" + batchId + "?error=validation");
+    if (error) {
+      await supabase.rpc("transition_import_batch", { target_batch_id: batchId, target_status: "failed" });
+      redirect(IMPORT_PATH + "/" + batchId + "?error=validation");
+    }
   }
 
   const [valid, invalid, duplicates] = await Promise.all([
@@ -225,7 +228,10 @@ export async function mapAndValidateImport(form: FormData): Promise<void> {
     supabase.from("import_batch_rows").select("id", { count: "exact", head: true }).eq("batch_id", batchId).eq("row_status", "invalid"),
     supabase.from("import_batch_rows").select("id", { count: "exact", head: true }).eq("batch_id", batchId).eq("row_status", "duplicate"),
   ]);
-  if (valid.error || invalid.error || duplicates.error) redirect(IMPORT_PATH + "/" + batchId + "?error=validation");
+  if (valid.error || invalid.error || duplicates.error) {
+    await supabase.rpc("transition_import_batch", { target_batch_id: batchId, target_status: "failed" });
+    redirect(IMPORT_PATH + "/" + batchId + "?error=validation");
+  }
   if ((valid.count ?? 0) < 1) redirect(IMPORT_PATH + "/" + batchId + "?step=preview&error=no-valid-rows");
 
   const { error: approvalError } = await supabase.rpc("transition_import_batch", {
@@ -236,7 +242,10 @@ export async function mapAndValidateImport(form: FormData): Promise<void> {
     target_invalid: invalid.count ?? 0,
     target_duplicates: duplicates.count ?? 0,
   });
-  if (approvalError) redirect(IMPORT_PATH + "/" + batchId + "?error=validation");
+  if (approvalError) {
+    await supabase.rpc("transition_import_batch", { target_batch_id: batchId, target_status: "failed" });
+    redirect(IMPORT_PATH + "/" + batchId + "?error=validation");
+  }
   redirect(IMPORT_PATH + "/" + batchId + "?step=preview");
 }
 
