@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+import { validateImagePayload } from "./image-validation.ts";
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -8,20 +9,7 @@ function json(status: number, body: Record<string, unknown>): Response {
   });
 }
 
-function inspectImage(bytes: Uint8Array): { mime: string; extension: string } | null {
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return { mime: "image/jpeg", extension: "jpg" };
-  }
-  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
-      bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) {
-    return { mime: "image/png", extension: "png" };
-  }
-  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
-      String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") {
-    return { mime: "image/webp", extension: "webp" };
-  }
-  return null;
-}
+
 
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
@@ -92,8 +80,8 @@ Deno.serve(async (request: Request) => {
   if (studentError || !student) return json(404, { error: "student_not_found_or_not_authorized" });
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const image = inspectImage(bytes);
-  if (!image || (file.type && file.type !== image.mime)) {
+  const image = bytes.byteLength === file.size ? validateImagePayload(bytes, file.type) : null;
+  if (!image) {
     return json(415, { error: "image_type_not_allowed" });
   }
 
