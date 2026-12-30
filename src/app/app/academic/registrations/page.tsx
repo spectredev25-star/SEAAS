@@ -60,7 +60,7 @@ export default async function RegistrationsPage({
   const students = studentResult?.data ?? [];
   const courses = courseResult?.data ?? [];
   const search = (params.q ?? "").trim().slice(0, 100);
-  const status = STATUS_OPTIONS.includes(params.status ?? "") ? params.status! : null;
+  const status = STATUS_OPTIONS.includes(params.status as (typeof STATUS_OPTIONS)[number]) ? params.status as (typeof STATUS_OPTIONS)[number] : null;
   const sessionId = sessions.some((session) => session.id === params.session_id) ? params.session_id! : null;
   const semesterId = semesters.some((semester) => semester.id === params.semester_id) ? params.semester_id! : null;
 
