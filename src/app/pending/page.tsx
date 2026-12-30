@@ -21,7 +21,7 @@ export default async function PendingPage() {
       footer={<Link href="/" className="text-orange-400 hover:text-orange-300">Return to overview</Link>}
     >
       <div className="rounded-lg border border-orange-500/20 bg-orange-500/5 p-4 text-sm leading-6 text-orange-100">
-        Contact your institution's authorised SEAAS administrator to confirm your account status and assigned role.
+        Contact your institution’s authorised SEAAS administrator to confirm your account status and assigned role.
       </div>
       <form action={signOutAction} className="mt-6">
         <button className="w-full rounded-lg border border-white/10 px-4 py-3 text-sm text-zinc-300 hover:bg-white/5" type="submit">Sign out</button>
