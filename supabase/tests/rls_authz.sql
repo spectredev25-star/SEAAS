@@ -450,7 +450,7 @@ begin
     update public.students
     set photo_path = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000002/70000000-0000-4000-8000-000000000002/avatar.webp'
     where id = '70000000-0000-4000-8000-000000000001';
-    raise exception 'Student photo path was changed to another student's object';
+    raise exception 'Student photo path was changed to another student object';
   exception when check_violation then null;
   end;
   begin
