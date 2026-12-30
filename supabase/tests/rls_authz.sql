@@ -472,8 +472,18 @@ begin
   if (select count(*) from public.courses) <> 1 then raise exception 'Lecturer cannot see exactly the assigned course'; end if;
   if (select count(*) from public.students) <> 0 then raise exception 'Lecturer can read student directory'; end if;
   if (select count(*) from public.lecturer_assignments) <> 1 then raise exception 'Lecturer cannot read own assignment'; end if;
-  if has_table_privilege(current_user, 'public.students', 'INSERT') then raise exception 'Lecturer has student insert grant'; end if;
-  if has_table_privilege(current_user, 'public.academic_sessions', 'INSERT') then raise exception 'Lecturer has academic session insert grant'; end if;
+  begin
+    insert into public.students (institution_id, department_id, matric_number, first_name, last_name, programme, current_level, admission_year)
+    values ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'LECTURER/001', 'Unauthorized', 'Student', 'Computer Science', '100', 2026);
+    raise exception 'Lecturer inserted a student despite missing permission';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.academic_sessions (institution_id, name, start_date, end_date)
+    values ('20000000-0000-4000-8000-000000000001', 'Unauthorized Session', '2028-09-01', '2029-07-31');
+    raise exception 'Lecturer created an academic session despite missing permission';
+  exception when insufficient_privilege then null;
+  end;
 end;
 $$;
 reset role;
