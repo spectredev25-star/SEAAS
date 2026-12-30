@@ -428,6 +428,25 @@ begin
   if (select count(*) from public.students) <> 1 then raise exception 'Department admin crossed student department boundary'; end if;
   if (select count(*) from public.courses) <> 1 then raise exception 'Department admin crossed course department boundary'; end if;
   if (select count(*) from public.academic_sessions) <> 1 then raise exception 'Department admin saw another institution academic session'; end if;
+  if private.has_permission('department.academic_sessions.manage', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then raise exception 'Department admin retained institution calendar write permission'; end if;
+  begin
+    insert into public.academic_sessions (institution_id, name, start_date, end_date)
+    values ('20000000-0000-4000-8000-000000000001', '2028/2029 department-forbidden', '2028-09-01', '2029-06-30');
+    raise exception 'Department admin unexpectedly created an institution academic session';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    insert into public.semesters (institution_id, academic_session_id, name, start_date, end_date)
+    values ('20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'Department-forbidden semester', '2026-09-01', '2027-01-31');
+    raise exception 'Department admin unexpectedly created an institution semester';
+  exception when insufficient_privilege then
+    null;
+  end;
+  update public.academic_sessions set name = 'Department-forbidden edit' where id = '40000000-0000-4000-8000-000000000001';
+  if found then raise exception 'Department admin unexpectedly modified an institution academic session'; end if;
+  update public.semesters set name = 'Department-forbidden edit' where id = '50000000-0000-4000-8000-000000000001';
+  if found then raise exception 'Department admin unexpectedly modified an institution semester'; end if;
   if not private.has_permission('department.students.manage', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then raise exception 'Department student permission missing'; end if;
   if private.has_permission('department.students.manage', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002') then raise exception 'Department student permission escaped scope'; end if;
   if has_table_privilege(current_user, 'private.academic_audit_log', 'SELECT') then raise exception 'Audit log exposed to authenticated user'; end if;
