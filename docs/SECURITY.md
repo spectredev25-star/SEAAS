@@ -78,4 +78,4 @@ The Build 04 migration is designed to preserve the existing institution/departme
 
 ## Current limitations
 
-No CSV/Excel imports, course registrations, examinations, attendance, grading, OCR, hardware integration or student portal are implemented. Account invitation and membership provisioning remain trusted-operator workflows. Real student records and photos have not been seeded.
+Build 04 student/course-registration imports and registration management are implemented on the feature branch but remain release-incomplete: update modes, automated import-file retention, concurrent-import coverage and authenticated import/approval browser tests are outstanding. Examinations, attendance, grading, OCR, hardware integration and the student portal remain outside the current build scope. Account invitation and membership provisioning remain trusted-operator workflows. Real student records and photos have not been seeded.
