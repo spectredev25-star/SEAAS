@@ -119,3 +119,58 @@ export async function requirePermission(
   }
   return result.identity;
 }
+
+
+export async function authorizeAssignedCoursePermission(
+  permission: PermissionCode,
+  courseId: string,
+): Promise<AuthorizationResult> {
+  const identity = await getAppIdentity();
+  if (identity.status === "unauthenticated" || identity.status === "unverified") return { ok: false, reason: "unauthenticated" };
+  if (identity.status === "pending") return { ok: false, reason: "pending" };
+  if (identity.status === "unavailable") return { ok: false, reason: "unavailable" };
+  if (!permission.startsWith("course.")) return { ok: false, reason: "forbidden" };
+
+  const supabase = await createClient();
+  const { data: course, error: courseError } = await supabase
+    .from("courses")
+    .select("id, institution_id, department_id")
+    .eq("id", courseId)
+    .maybeSingle();
+  if (courseError) return { ok: false, reason: "unavailable" };
+  if (!course) return { ok: false, reason: "forbidden" };
+
+  const eligibleMembership = identity.memberships.some((membership) =>
+    (membership.roleCode === "lecturer" || membership.roleCode === "course_coordinator") &&
+    membership.institutionId === course.institution_id &&
+    membership.departmentId === course.department_id &&
+    membership.permissions.includes(permission)
+  );
+  if (!eligibleMembership) return { ok: false, reason: "forbidden" };
+
+  const { data: assignment, error: assignmentError } = await supabase
+    .from("lecturer_assignments")
+    .select("id")
+    .eq("course_id", course.id)
+    .eq("lecturer_user_id", identity.user.id)
+    .eq("assignment_status", "active")
+    .limit(1)
+    .maybeSingle();
+  if (assignmentError) return { ok: false, reason: "unavailable" };
+  if (!assignment) return { ok: false, reason: "forbidden" };
+  return { ok: true, identity };
+}
+
+export async function requireAssignedCoursePermission(
+  permission: PermissionCode,
+  courseId: string,
+): Promise<ActiveAppIdentity> {
+  const result = await authorizeAssignedCoursePermission(permission, courseId);
+  if (!result.ok) {
+    if (result.reason === "unauthenticated") redirect("/login");
+    if (result.reason === "pending") redirect("/pending");
+    if (result.reason === "unavailable") redirect("/auth/unavailable");
+    redirect("/unauthorized");
+  }
+  return result.identity;
+}
