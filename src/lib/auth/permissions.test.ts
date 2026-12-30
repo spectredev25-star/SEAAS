@@ -16,24 +16,17 @@ const departmentAdmin: MembershipGrant = {
 
 describe("scoped permission evaluation", () => {
   it("does not give lecturers departmental administration privileges", () => {
-    expect(canAccessPermission([lecturer], PERMISSIONS.departmentMembershipsManage, {
-      institutionId: "institution-a", departmentId: "department-a",
-    })).toBe(false);
+    expect(canAccessPermission([lecturer], PERMISSIONS.departmentMembershipsManage, { institutionId: "institution-a", departmentId: "department-a" })).toBe(false);
   });
-  it("denies a department administrator access to another department", () => {
-    expect(canAccessPermission([departmentAdmin], PERMISSIONS.departmentAcademicConfigurationManage, {
-      institutionId: "institution-a", departmentId: "department-b",
-    })).toBe(false);
-  });
-  it("denies a department administrator access to another institution", () => {
-    expect(canAccessPermission([departmentAdmin], PERMISSIONS.departmentAcademicConfigurationManage, {
-      institutionId: "institution-b", departmentId: "department-a",
-    })).toBe(false);
+  it("denies department administrators access to another department or institution", () => {
+    expect(canAccessPermission([departmentAdmin], PERMISSIONS.departmentAcademicConfigurationManage, { institutionId: "institution-a", departmentId: "department-b" })).toBe(false);
+    expect(canAccessPermission([departmentAdmin], PERMISSIONS.departmentAcademicConfigurationManage, { institutionId: "institution-b", departmentId: "department-a" })).toBe(false);
   });
   it("allows a permission within the exact assigned department", () => {
-    expect(canAccessPermission([departmentAdmin], PERMISSIONS.departmentAcademicConfigurationManage, {
-      institutionId: "institution-a", departmentId: "department-a",
-    })).toBe(true);
+    expect(canAccessPermission([departmentAdmin], PERMISSIONS.departmentAcademicConfigurationManage, { institutionId: "institution-a", departmentId: "department-a" })).toBe(true);
+  });
+  it("rejects department checks when the institution scope is omitted", () => {
+    expect(canAccessPermission([departmentAdmin], PERMISSIONS.departmentAcademicConfigurationManage, { departmentId: "department-a" })).toBe(false);
   });
   it("limits platform administrators to explicit platform permissions", () => {
     const platformAdmin: MembershipGrant = {
@@ -41,26 +34,18 @@ describe("scoped permission evaluation", () => {
       permissions: [PERMISSIONS.platformInstitutionRead, PERMISSIONS.platformOperationsRead],
     };
     expect(canAccessPermission([platformAdmin], PERMISSIONS.platformInstitutionRead, { institutionId: "institution-a" })).toBe(true);
-    expect(canAccessPermission([platformAdmin], PERMISSIONS.departmentReportsRead, {
-      institutionId: "institution-a", departmentId: "department-a",
-    })).toBe(false);
+    expect(canAccessPermission([platformAdmin], PERMISSIONS.departmentReportsRead, { institutionId: "institution-a", departmentId: "department-a" })).toBe(false);
   });
-  it("allows an institution administrator within its own institution only", () => {
+  it("allows institution administrators within their institution only", () => {
     const institutionAdmin: MembershipGrant = {
       roleCode: "institution_admin", institutionId: "institution-a", departmentId: null,
       permissions: [PERMISSIONS.institutionDepartmentsManage],
     };
-    expect(canAccessPermission([institutionAdmin], PERMISSIONS.institutionDepartmentsManage, {
-      institutionId: "institution-a", departmentId: "department-a",
-    })).toBe(true);
-    expect(canAccessPermission([institutionAdmin], PERMISSIONS.institutionDepartmentsManage, {
-      institutionId: "institution-b", departmentId: "department-a",
-    })).toBe(false);
+    expect(canAccessPermission([institutionAdmin], PERMISSIONS.institutionDepartmentsManage, { institutionId: "institution-a", departmentId: "department-a" })).toBe(true);
+    expect(canAccessPermission([institutionAdmin], PERMISSIONS.institutionDepartmentsManage, { institutionId: "institution-b", departmentId: "department-a" })).toBe(false);
   });
   it("supports multiple memberships without merging their scopes", () => {
     const otherDepartment: MembershipGrant = { ...departmentAdmin, departmentId: "department-b" };
-    expect(canAccessPermission([departmentAdmin, otherDepartment], PERMISSIONS.departmentAcademicConfigurationManage, {
-      institutionId: "institution-a", departmentId: "department-b",
-    })).toBe(true);
+    expect(canAccessPermission([departmentAdmin, otherDepartment], PERMISSIONS.departmentAcademicConfigurationManage, { institutionId: "institution-a", departmentId: "department-b" })).toBe(true);
   });
 });

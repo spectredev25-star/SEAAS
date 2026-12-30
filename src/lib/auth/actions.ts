@@ -10,6 +10,10 @@ function readString(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
 }
+function readRawString(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+}
 function validEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
 }
@@ -19,16 +23,13 @@ export async function signInAction(
   formData: FormData,
 ): Promise<AuthActionState> {
   const email = readString(formData, "email").toLowerCase();
-  const password = readString(formData, "password");
+  const password = readRawString(formData, "password");
   if (!validEmail(email) || password.length === 0 || password.length > 1024) {
     return { kind: "error", message: "Enter a valid email address and password." };
   }
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) {
-    // Same response for unknown users, wrong passwords and unconfirmed accounts.
-    return { kind: "error", message: "Unable to sign in with those details." };
-  }
+  if (error) return { kind: "error", message: "Unable to sign in with those details." };
   redirect("/app");
 }
 
@@ -68,11 +69,9 @@ export async function updatePasswordAction(
   _previousState: AuthActionState = idleState,
   formData: FormData,
 ): Promise<AuthActionState> {
-  const password = readString(formData, "password");
-  const confirmation = readString(formData, "confirmPassword");
-  if (password.length < 12 || password.length > 128) {
-    return { kind: "error", message: "Use a password between 12 and 128 characters." };
-  }
+  const password = readRawString(formData, "password");
+  const confirmation = readRawString(formData, "confirmPassword");
+  if (password.length < 12 || password.length > 128) return { kind: "error", message: "Use a password between 12 and 128 characters." };
   if (password !== confirmation) return { kind: "error", message: "The passwords do not match." };
 
   const supabase = await createClient();

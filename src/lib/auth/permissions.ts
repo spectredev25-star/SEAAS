@@ -47,6 +47,9 @@ export function canAccessPermission(
   permission: PermissionCode,
   scope: PermissionScope = {},
 ): boolean {
+  // Department identifiers must always be paired with their institution scope.
+  if (scope.departmentId && !scope.institutionId) return false;
+
   return memberships.some((membership) => {
     if (!membership.permissions.includes(permission)) return false;
     if (scope.institutionId) {
@@ -58,8 +61,7 @@ export function canAccessPermission(
     if (scope.departmentId) {
       const sameDepartment = membership.departmentId === scope.departmentId;
       const institutionWideAdmin = membership.roleCode === "institution_admin" &&
-        membership.departmentId === null && Boolean(scope.institutionId) &&
-        membership.institutionId === scope.institutionId;
+        membership.departmentId === null && membership.institutionId === scope.institutionId;
       if (!sameDepartment && !institutionWideAdmin) return false;
     }
     return true;

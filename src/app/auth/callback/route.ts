@@ -16,12 +16,11 @@ export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
   const next = safeInternalPath(requestUrl.searchParams.get("next"));
-
-  if (!code) return NextResponse.redirect(new URL("/login?status=callback_error", requestUrl.origin));
+  if (!code) return NextResponse.redirect(new URL("/auth/error?reason=callback", requestUrl.origin));
 
   const supabase = await createClient();
   const { error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) return NextResponse.redirect(new URL("/login?status=callback_error", requestUrl.origin));
+  if (error) return NextResponse.redirect(new URL("/auth/error?reason=callback", requestUrl.origin));
 
   return NextResponse.redirect(new URL(next, requestUrl.origin));
 }
