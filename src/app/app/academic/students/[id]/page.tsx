@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { getStudentPhotoUrl, updateStudent, uploadStudentPhoto } from "@/lib/academic/actions";
+import { updateStudent, uploadStudentPhoto } from "@/lib/academic/actions";
+import { getStudentPhotoUrl } from "@/lib/academic/queries";
 import { requireAppIdentity } from "@/lib/auth/server";
 import { canAccessPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
