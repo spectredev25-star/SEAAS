@@ -25,7 +25,8 @@ export function AcademicHeading({ title, description, action }: { title: string;
 
 export function AcademicNotice({ saved, error }: { saved?: string; error?: string }) {
   if (!saved && !error) return null;
-  const message = saved === "registration" ? "Manual course registration created." :
+  const message = saved === "template" ? "Reusable mapping template saved for this department and import type." :
+    saved === "registration" ? "Manual course registration created." :
     saved === "status" ? "Registration status updated and recorded in the audit trail." :
     saved ? "Changes saved successfully." :
     error === "duplicate" ? "A registration with this student, course, session and semester already exists." :
@@ -37,6 +38,7 @@ export function AcademicNotice({ saved, error }: { saved?: string; error?: strin
     error === "upload" ? "The private file upload failed. The batch was closed without processing." :
     error === "staging" ? "The import rows could not be staged completely. The batch was closed." :
     error === "mapping" ? "Choose a valid source column for every required field; do not map one column to multiple fields." :
+    error === "template" ? "The mapping template could not be saved. Check the name and required column mappings." :
     error === "validation" ? "Server-side validation could not finish. No records were written." :
     error === "approval" ? "The approval decision could not be recorded." :
     error === "commit" ? "The approved batch could not be committed. The database transaction was rolled back." :
