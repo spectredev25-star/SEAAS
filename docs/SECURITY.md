@@ -9,7 +9,7 @@
 - Generic sign-in and recovery responses reduce account enumeration.
 - Password input is preserved verbatim; only email addresses are trimmed and normalized.
 - No credentials or tokens are logged.
-- No service-role or secret key is referenced or exposed.
+- No service-role credential is present in tracked files, the Next.js runtime or browser bundles. The student-photo Edge Function reads the service-role credential only from Supabase-managed function secrets and uses it only for Storage upload/cleanup; it never returns or logs that credential.
 - Role, permission and membership changes have no authenticated write grants.
 - Profiles are readable by their owner; users can update only display name and avatar URL. The lecturer-directory RPC exposes only verified active lecturer/coordinator identity fields to administrators with matching assignment permissions.
 - All public application tables have RLS enabled, including all five Build 03 academic tables.
