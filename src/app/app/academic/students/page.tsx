@@ -20,11 +20,11 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const page = Math.max(1, Math.min(100000, Number(params.page) || 1));
   const pageSize = 25;
   const { data: pageRows } = await supabase.rpc("search_students", {
-    search_term: q || null,
+    search_term: q,
     search_field: field,
-    department_filter: params.department || null,
-    level_filter: params.level || null,
-    status_filter: params.status || null,
+    ...(params.department ? { department_filter: params.department } : {}),
+    ...(params.level ? { level_filter: params.level } : {}),
+    ...(params.status ? { status_filter: params.status } : {}),
     page_number: page,
     page_size: pageSize,
   });
