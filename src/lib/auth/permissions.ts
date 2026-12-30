@@ -14,7 +14,6 @@ export const PERMISSIONS = {
   institutionLecturersAssign: "institution.lecturers.assign",
   departmentStudentsManage: "department.students.manage",
   departmentCoursesManage: "department.courses.manage",
-  departmentAcademicSessionsManage: "department.academic_sessions.manage",
   departmentLecturersAssign: "department.lecturers.assign",
   departmentAcademicRecordsRead: "department.academic_records.read",
   departmentAcademicConfigurationManage: "department.academic_configuration.manage",
