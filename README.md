@@ -40,7 +40,7 @@ The initial page does not require Supabase credentials. Supabase environment val
 - `pnpm build`
 - `pnpm test:e2e` (requires Playwright Chromium)
 
-GitHub Actions configures the runner's temporary Git checkout for the repository's SHA-256 object format, generates the initial lockfile once through the GitHub API if it is absent, and then requires frozen-lockfile installs for all validation jobs. It does not use runner-side `git commit` or `git push`.
+GitHub Actions configures each runner's temporary Git checkout for the repository's SHA-256 object format. It regenerates the lockfile with the pinned pnpm version, synchronizes changed lockfiles through the GitHub API on `main`, and requires pull requests to include an up-to-date lockfile. All validation installs use `--frozen-lockfile`; the runner does not use `git commit` or `git push`.
 
 ## Environment
 

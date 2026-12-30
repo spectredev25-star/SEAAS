@@ -56,19 +56,19 @@ jobs:
           node --version
           pnpm --version
 
-      - name: Generate lockfile when it does not exist
+      - name: Regenerate lockfile from the pinned manifest
+        run: pnpm install --lockfile-only
+
+      - name: Require a committed, up-to-date lockfile in pull requests
+        if: github.event_name == 'pull_request'
         shell: bash
         run: |
-          if [ ! -f pnpm-lock.yaml ]; then
-            pnpm install --lockfile-only
-          else
-            pnpm install --lockfile-only
-            git diff --exit-code -- pnpm-lock.yaml
-          fi
+          test -f pnpm-lock.yaml
+          git diff --exit-code -- pnpm-lock.yaml
 
-      # This is a one-time bootstrap only. Use GitHub's API to create a normal
-      # commit; do not run git commit or git push from the runner.
-      - name: Commit initial lockfile through GitHub API
+      # On main, write only a changed lockfile via the GitHub Contents API.
+      # No runner-side git commit/push is performed.
+      - name: Synchronize lockfile through GitHub API
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
@@ -78,23 +78,35 @@ jobs:
             const repo = context.repo.repo;
             const path = 'pnpm-lock.yaml';
             const branch = 'main';
+            const generated = fs.readFileSync(path);
+            let existing = null;
 
             try {
-              await github.rest.repos.getContent({ owner, repo, path, ref: branch });
-              core.info('pnpm-lock.yaml already exists; no commit is needed.');
+              existing = await github.rest.repos.getContent({ owner, repo, path, ref: branch });
             } catch (error) {
               if (error.status !== 404) throw error;
-              const content = fs.readFileSync(path);
-              const result = await github.rest.repos.createOrUpdateFileContents({
-                owner,
-                repo,
-                path,
-                message: 'chore: add reproducible pnpm lockfile',
-                content: content.toString('base64'),
-                branch
-              });
-              core.info(`Created pnpm-lock.yaml in commit ${result.data.commit.sha}`);
             }
+
+            if (existing && !Array.isArray(existing.data) && existing.data.content) {
+              const current = Buffer.from(existing.data.content, 'base64');
+              if (current.equals(generated)) {
+                core.info('pnpm-lock.yaml is already synchronized; no commit is needed.');
+                return;
+              }
+            }
+
+            const request = {
+              owner,
+              repo,
+              path,
+              message: 'chore: synchronize reproducible pnpm lockfile',
+              content: generated.toString('base64'),
+              branch
+            };
+            if (existing && !Array.isArray(existing.data)) request.sha = existing.data.sha;
+
+            const result = await github.rest.repos.createOrUpdateFileContents(request);
+            core.info(`Synchronized pnpm-lock.yaml in commit ${result.data.commit.sha}`);
 
   quality:
     name: Typecheck, lint, tests and production build
