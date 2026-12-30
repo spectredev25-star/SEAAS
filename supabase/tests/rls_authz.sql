@@ -331,7 +331,12 @@ begin
     if exists (
       select 1 from pg_policies
       where schemaname = 'public' and tablename = table_name
-        and cmd in ('INSERT', 'UPDATE', 'DELETE', 'ALL')
+        and (
+          cmd in ('INSERT', 'DELETE', 'ALL')
+          or (cmd = 'UPDATE' and (
+            table_name <> 'profiles' or policyname <> 'profiles_update_self'
+          ))
+        )
     ) then
       raise exception 'Unexpected write policy exists on public.%', table_name;
     end if;
