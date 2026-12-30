@@ -12,7 +12,7 @@ const academicRoutes = [
 ];
 
 for (const route of academicRoutes) {
-  test(\`unauthenticated requests to \${route} are redirected to sign-in\`, async ({ page }) => {
+  test("unauthenticated requests to " + route + " are redirected to sign-in", async ({ page }) => {
     await page.goto(route);
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("heading", { name: "Sign in to SEAAS" })).toBeVisible();
