@@ -29,8 +29,8 @@ export default async function CoursesPage({ searchParams }: { searchParams: Prom
   const courses = pageRows ?? [];
   const totalCount = courses[0]?.total_count ?? 0;
   const manageable = departments.filter((d) =>
-    canAccessPermission(identity.memberships, PERMISSIONS.institutionCoursesManage, d.institution_id) ||
-    canAccessPermission(identity.memberships, PERMISSIONS.departmentCoursesManage, d.institution_id, d.id)
+    canAccessPermission(identity.memberships, PERMISSIONS.institutionCoursesManage, { institutionId: d.institution_id }) ||
+    canAccessPermission(identity.memberships, PERMISSIONS.departmentCoursesManage, { institutionId: d.institution_id, departmentId: d.id })
   );
   const manageableInstitutions = institutions.filter((i) => manageable.some((d) => d.institution_id === i.id));
   return <>
