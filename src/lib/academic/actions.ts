@@ -321,7 +321,8 @@ export async function uploadStudentPhoto(form: FormData): Promise<void> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!sessionData.session?.access_token || !supabaseUrl || !publishableKey) redirect(path + "?error=photo");
-  const response = await fetch(supabaseUrl.replace(/\\/$/, "") + "/functions/v1/student-photo-upload", {
+  const functionUrl = supabaseUrl.endsWith("/") ? supabaseUrl.slice(0, -1) : supabaseUrl;
+  const response = await fetch(functionUrl + "/functions/v1/student-photo-upload", {
     method: "POST",
     headers: {
       Authorization: "Bearer " + sessionData.session.access_token,
