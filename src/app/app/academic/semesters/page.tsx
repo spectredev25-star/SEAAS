@@ -15,8 +15,7 @@ export default async function SemestersPage({ searchParams }: { searchParams: Pr
   const semesters = semesterResult.data ?? [];
   const sessions = sessionResult.data ?? [];
   const manageableSessions = sessions.filter((s) =>
-    canAccessPermission(identity.memberships, PERMISSIONS.institutionAcademicSessionsManage, { institutionId: s.institution_id }) ||
-    identity.memberships.some((m) => !!m.departmentId && m.institutionId === s.institution_id && m.permissions.includes(PERMISSIONS.departmentAcademicSessionsManage))
+    canAccessPermission(identity.memberships, PERMISSIONS.institutionAcademicSessionsManage, { institutionId: s.institution_id })
   );
   return <>
     <AcademicHeading title="Semesters" description="Configure semester naming and date ranges within each academic session. Semester numbers are optional to support different institutional calendars." />
