@@ -953,6 +953,36 @@ begin
 end;
 $build04$;
 
+
+-- Registration search is parameterized and terminal states cannot be forged through the generic transition RPC.
+do $build04$
+begin
+  if (select pg_catalog.count(*) from public.search_course_registrations(
+    '20000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000001',
+    'SEAAS/26/001', null, null, null, 50, 0
+  )) <> 1 then
+    raise exception 'Scoped registration search did not return the expected registration';
+  end if;
+  if (select pg_catalog.count(*) from public.search_course_registrations(
+    '20000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000001',
+    ''' OR 1=1--', null, null, null, 50, 0
+  )) <> 0 then
+    raise exception 'Registration search treated user input as SQL';
+  end if;
+  begin
+    perform public.transition_import_batch('90000000-0000-4000-8000-000000000002', 'processing');
+    raise exception 'A client forged the processing state';
+  exception when check_violation then
+    null;
+  end;
+  if has_table_privilege(current_user, 'public.import_batch_rows', 'UPDATE') then
+    raise exception 'Authenticated users can directly modify validated import rows';
+  end if;
+end;
+$build04$;
+
 -- A repeated registration tuple is rejected by the database unique constraint.
 do $build04$
 begin
