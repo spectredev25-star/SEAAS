@@ -117,10 +117,6 @@ insert into public.students (id, institution_id, department_id, matric_number, f
 insert into storage.objects (bucket_id, name, metadata) values
   ('student-photos', '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp', '{"mimetype":"image/webp","size":1024}'),
   ('student-photos', '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000002/70000000-0000-4000-8000-000000000002/avatar.webp', '{"mimetype":"image/webp","size":1024}');
-update public.students
-set photo_path = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp'
-where id = '70000000-0000-4000-8000-000000000001';
-
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 insert into public.lecturer_assignments (
   id, institution_id, department_id, lecturer_user_id, course_id,
@@ -426,7 +422,8 @@ $rls$;
 -- Build 03: department administrator can manage only their own academic records.
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 set local role authenticated;
-do $$
+update public.students set photo_path = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp' where id = '70000000-0000-4000-8000-000000000001';
+do $
 begin
   if (select count(*) from public.students) <> 1 then raise exception 'Department admin crossed student department boundary'; end if;
   if (select count(*) from public.courses) <> 1 then raise exception 'Department admin crossed course department boundary'; end if;
@@ -670,6 +667,16 @@ begin
       and 'programme' = any(changed_fields)
   ) then
     raise exception 'Academic audit log did not record actor and changed field';
+  end if;
+  if not exists (
+    select 1 from private.academic_audit_log
+    where actor_id = '10000000-0000-4000-8000-000000000001'
+      and entity = 'students'
+      and record_id = '70000000-0000-4000-8000-000000000001'
+      and 'photo_path' = any(changed_fields)
+      and status_change is null
+  ) then
+    raise exception 'Photo path change was not audited as field metadata only';
   end if;
   if not (select relrowsecurity from pg_class where oid = 'private.academic_audit_log'::regclass) then
     raise exception 'Academic audit log RLS is not enabled';
