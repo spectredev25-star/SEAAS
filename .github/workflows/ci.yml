@@ -123,7 +123,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check student photo Edge Function
-        run: deno check supabase/functions/student-photo-upload/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/student-photo-upload/index.ts
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
