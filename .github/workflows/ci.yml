@@ -185,3 +185,7 @@ jobs:
           APP_URL: https://seaas.example.invalid
       - name: Browser shell tests
         run: pnpm test:e2e
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder_for_build_only
+          APP_URL: https://seaas.example.invalid
