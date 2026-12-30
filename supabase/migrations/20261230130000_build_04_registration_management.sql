@@ -327,7 +327,8 @@ with check (
 
 
 create unique index import_batches_checksum_scope_unique
-  on public.import_batches(institution_id, department_id, import_type, source_sha256);
+  on public.import_batches(institution_id, department_id, import_type, source_sha256)
+  where status <> 'failed';
 
 create or replace function private.validate_course_registration()
 returns trigger
