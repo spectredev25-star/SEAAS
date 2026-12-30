@@ -35,7 +35,7 @@ The server permission catalogue is src/lib/auth/permissions.ts. Course-specific 
 
 - Institutions: platform administrators may create and manage institution status; institution administrators may edit their own institution details only.
 - Departments: institution administrators manage departments inside their institution. Department institutional ownership and record ID are immutable through ordinary updates.
-- Academic sessions and semesters: institution- and department-scoped academic-management permissions; lecturers may read only sessions/semesters linked to their active assignment.
+- Academic sessions and semesters: institution- and department-scoped academic-management permissions; lecturers may read only sessions/semesters linked to their active assignment. **Scope decision:** sessions and semesters are institution-level records with no department_id, so `department.academic_sessions.manage` currently delegates management of the shared institution calendar to department administrators in that institution. This is not cross-institution access, but it is broader than department-only write scope and needs owner confirmation before merge.
 - Courses: institution and department administrators manage in their scope; lecturers/coordinators may read only actively assigned courses.
 - Students: only institution/department academic administrators may read or write; lecturers and students have no student-directory access in Build 03.
 - Lecturer assignments: scoped administrators manage assignments; assignees may read their own assignment rows.
