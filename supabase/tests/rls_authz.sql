@@ -397,9 +397,14 @@ begin
       select 1 from pg_policies
       where schemaname = 'public' and tablename = table_name
         and (
-          cmd in ('INSERT', 'DELETE', 'ALL')
-          or (cmd = 'UPDATE' and (
-            table_name <> 'profiles' or policyname <> 'profiles_update_self'
+          (cmd in ('INSERT', 'DELETE', 'ALL') and not (
+            (table_name = 'institutions' and policyname = 'institutions_insert_platform')
+            or (table_name = 'departments' and policyname = 'departments_insert_institution')
+          ))
+          or (cmd = 'UPDATE' and not (
+            (table_name = 'profiles' and policyname = 'profiles_update_self')
+            or (table_name = 'institutions' and policyname = 'institutions_update_scoped')
+            or (table_name = 'departments' and policyname = 'departments_update_institution')
           ))
         )
     ) then
