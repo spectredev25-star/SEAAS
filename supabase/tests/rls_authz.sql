@@ -597,12 +597,16 @@ reset role;
 -- A scoped administrator can remove an obsolete photo only from an in-scope student folder.
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 set local role authenticated;
-delete from storage.objects
-where bucket_id = 'student-photos'
-  and name = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp';
-if not found then
-  raise exception 'Scoped administrator could not remove its student photo';
-end if;
+do $academic$
+begin
+  delete from storage.objects
+  where bucket_id = 'student-photos'
+    and name = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp';
+  if not found then
+    raise exception 'Scoped administrator could not remove its student photo';
+  end if;
+end;
+$academic$;
 reset role;
 
 -- Audit log captures actor and field names without storing student PII values.
