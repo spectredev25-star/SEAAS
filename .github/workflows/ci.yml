@@ -205,7 +205,7 @@ jobs:
         run: psql -h 127.0.0.1 -U postgres -d seaas_test -v ON_ERROR_STOP=1 -f supabase/tests/rls_authz.sql
 
   browser:
-    name: Playwright authentication shell tests
+    name: Playwright authentication and academic route protection tests
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: quality
