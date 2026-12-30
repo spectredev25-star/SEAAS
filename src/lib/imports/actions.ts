@@ -146,18 +146,6 @@ function readHeaders(options: Json): string[] {
   return Array.isArray(headers) && headers.every((header) => typeof header === "string") ? headers : [];
 }
 
-function mappingFromForm(value: string): Record<string, string> {
-  let parsed: unknown;
-  try { parsed = JSON.parse(value); } catch { throw new Error("Invalid column mapping."); }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid column mapping.");
-  const result: Record<string, string> = {};
-  for (const [key, header] of Object.entries(parsed)) {
-    if (typeof header !== "string" || header.length > 255) throw new Error("Invalid column mapping.");
-    if (header) result[key] = header;
-  }
-  return result;
-}
-
 function mapRow(rawData: Json, mapping: Record<string, string>, type: ImportType): Record<string, string> {
   const raw = rawData && typeof rawData === "object" && !Array.isArray(rawData)
     ? rawData as Record<string, Json | undefined> : {};
@@ -185,13 +173,14 @@ export async function mapAndValidateImport(form: FormData): Promise<void> {
   const headers = readHeaders(batch.import_options);
   if (!headers.length) redirect(IMPORT_PATH + "/" + batchId + "?error=mapping");
 
-  let mapping: Record<string, string>;
-  try { mapping = mappingFromForm(field(form, "mapping", 12000)); }
-  catch { redirect(IMPORT_PATH + "/" + batchId + "?error=mapping"); }
-
   const allowedFields = type === "students"
     ? ["matric_number", "first_name", "middle_name", "last_name", "student_name", "department", "programme", "current_level", "admission_year", "student_status", "gender"]
     : ["matric_number", "course_code", "status"];
+  const mapping: Record<string, string> = {};
+  for (const key of allowedFields) {
+    const header = field(form, "map_" + key, 255);
+    if (header) mapping[key] = header;
+  }
   if (Object.keys(mapping).some((key) => !allowedFields.includes(key)) ||
     Object.values(mapping).some((header) => !headers.includes(header)) ||
     new Set(Object.values(mapping)).size !== Object.values(mapping).length) {
@@ -266,6 +255,19 @@ export async function decideAcademicImport(form: FormData): Promise<void> {
   });
   if (error) redirect(IMPORT_PATH + "/" + batchId + "?error=approval");
   redirect(IMPORT_PATH + "/" + batchId + "?step=" + (decision === "approved" ? "approved" : "rejected"));
+}
+
+export async function failAcademicImport(form: FormData): Promise<void> {
+  const identity = await activeIdentity();
+  const batchId = field(form, "batch_id", 64);
+  const { supabase, batch } = await getScopedBatch(batchId, identity);
+  if (batch.status !== "validating" || batch.uploaded_by !== identity.user.id) deny();
+  const { error } = await supabase.rpc("transition_import_batch", {
+    target_batch_id: batchId,
+    target_status: "failed",
+  });
+  if (error) redirect(IMPORT_PATH + "/" + batchId + "?error=failed");
+  redirect(IMPORT_PATH + "/" + batchId + "?step=failed");
 }
 
 export async function commitAcademicImport(form: FormData): Promise<void> {
