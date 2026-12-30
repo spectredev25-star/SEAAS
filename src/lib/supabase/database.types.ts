@@ -717,6 +717,15 @@ export type Database = {
           created_at: string; updated_at: string;
         }
       }
+
+      stage_import_batch_rows: {
+        Args: { target_batch_id: string; target_rows: Json }
+        Returns: number
+      }
+      validate_import_batch_rows: {
+        Args: { target_batch_id: string; target_rows: Json }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never
