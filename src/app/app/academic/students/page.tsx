@@ -9,11 +9,13 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   const identity = await requireAppIdentity();
   const params = await searchParams;
   const supabase = await createClient();
-  const [departmentResult, studentResult] = await Promise.all([
+  const [departmentResult, studentResult, institutionResult] = await Promise.all([
     supabase.from("departments").select("id,institution_id,name").order("name").limit(200),
     supabase.from("students").select("id,institution_id,department_id,matric_number,first_name,middle_name,last_name,programme,current_level,admission_year,student_status").order("last_name").limit(1000),
+    supabase.from("institutions").select("id,name").order("name").limit(100),
   ]);
   const departments = departmentResult.data ?? [];
+  const institutions = institutionResult.data ?? [];
   const q = (params.q ?? "").trim().slice(0, 80).toLowerCase();
   const field = params.field === "name" ? "name" : "matric";
   const filtered = (studentResult.data ?? []).filter((s) =>
@@ -29,13 +31,14 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
     canAccessPermission(identity.memberships, PERMISSIONS.institutionStudentsManage, d.institution_id) ||
     canAccessPermission(identity.memberships, PERMISSIONS.departmentStudentsManage, d.institution_id, d.id)
   );
+  const manageableInstitutions = institutions.filter((i) => manageable.some((d) => d.institution_id === i.id));
   return <>
     <AcademicHeading title="Student directory" description="Search and maintain institutional student records. Records are not Supabase Auth accounts and are visible only to authorised institution or department administrators." />
     <AcademicNotice saved={params.saved} error={params.error} />
     {manageable.length > 0 && <AcademicPanel title="Register student">
       <form action={createStudent} className="grid gap-4 sm:grid-cols-2">
         <AcademicField label="Department"><AcademicSelect name="department_id" required defaultValue=""><option value="" disabled>Select department</option>{manageable.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</AcademicSelect></AcademicField>
-        <AcademicField label="Institution ID"><AcademicInput name="institution_id" required placeholder="Institution UUID for selected department" /></AcademicField>
+        <AcademicField label="Institution"><AcademicSelect name="institution_id" required defaultValue=""><option value="" disabled>Select institution</option>{manageableInstitutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</AcademicSelect></AcademicField>
         <AcademicField label="Matriculation number"><AcademicInput name="matric_number" required maxLength={40} /></AcademicField>
         <AcademicField label="Programme"><AcademicInput name="programme" required maxLength={160} /></AcademicField>
         <AcademicField label="First name"><AcademicInput name="first_name" required maxLength={100} /></AcademicField>
