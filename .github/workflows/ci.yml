@@ -2,7 +2,7 @@ name: SEAAS CI
 
 on:
   push:
-    branches: [main, "build-02/**"]
+    branches: [main, "build-02/**", "build-03/**"]
   pull_request:
     branches: [main]
 
