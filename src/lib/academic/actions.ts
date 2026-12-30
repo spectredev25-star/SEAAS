@@ -1,6 +1,5 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { canAccessPermission, PERMISSIONS, type PermissionCode } from "@/lib/auth/permissions";
 import { getAppIdentity, type ActiveAppIdentity } from "@/lib/auth/server";
@@ -303,35 +302,23 @@ export async function revokeLecturerAssignment(form: FormData): Promise<void> {
   finish(error, path);
 }
 
-function imageMime(bytes: Uint8Array): { mime: string; extension: string } | null {
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { mime: "image/jpeg", extension: "jpg" };
-  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) return { mime: "image/png", extension: "png" };
-  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") return { mime: "image/webp", extension: "webp" };
-  return null;
-}
-
 export async function uploadStudentPhoto(form: FormData): Promise<void> {
   const path = "/app/academic/students";
   const identity = await identityOrDeny(path);
   const studentId = text(form, "student_id", 64);
   const file = form.get("photo");
   if (!(file instanceof File) || file.size < 1 || file.size > 5 * 1024 * 1024) redirect(path + "?error=photo");
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const detected = imageMime(bytes);
-  if (!detected || (file.type && file.type !== detected.mime)) redirect(path + "?error=photo");
   const supabase = await createClient();
-  const { data: student, error: readError } = await supabase.from("students").select("id, institution_id, department_id, photo_path").eq("id", studentId).maybeSingle();
+  const { data: student, error: readError } = await supabase.from("students")
+    .select("id, institution_id, department_id").eq("id", studentId).maybeSingle();
   if (readError || !student) deny(path);
-  requireScoped(identity, student.institution_id, PERMISSIONS.institutionStudentsManage, PERMISSIONS.departmentStudentsManage, student.department_id, path);
-  const objectPath = student.institution_id + "/" + student.department_id + "/" + student.id + "/" + randomUUID() + "." + detected.extension;
-  const upload = await supabase.storage.from("student-photos").upload(objectPath, bytes, { contentType: detected.mime, upsert: false });
-  if (upload.error) redirect(path + "?error=photo");
-  const { error } = await supabase.from("students").update({ photo_path: objectPath }).eq("id", student.id);
-  if (error) {
-    await supabase.storage.from("student-photos").remove([objectPath]);
-    finish(error, path);
-  }
-  if (student.photo_path) await supabase.storage.from("student-photos").remove([student.photo_path]);
+  requireScoped(identity, student.institution_id, PERMISSIONS.institutionStudentsManage,
+    PERMISSIONS.departmentStudentsManage, student.department_id, path);
+  const uploadForm = new FormData();
+  uploadForm.set("student_id", student.id);
+  uploadForm.set("photo", file);
+  const { error } = await supabase.functions.invoke("student-photo-upload", { body: uploadForm });
+  if (error) redirect(path + "?error=photo");
   finish(null, path);
 }
 
