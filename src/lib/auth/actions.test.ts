@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   requestPasswordResetAction,
   signInAction,
+  setInvitePasswordAction,
   signOutAction,
   updatePasswordAction,
   type AuthActionState,
@@ -102,6 +103,24 @@ describe("authentication server actions", () => {
       confirmPassword: "a-long-secure-password",
     }))).rejects.toThrow("NEXT_REDIRECT:/app");
     expect(mocks.updateUser).toHaveBeenCalledWith({ password: "a-long-secure-password" });
+  });
+
+  it("lets a verified invitee set an initial password and moves them to pending activation", async () => {
+    await expect(setInvitePasswordAction(initialState, form({
+      password: "initial-invite-password",
+      confirmPassword: "initial-invite-password",
+    }))).rejects.toThrow("NEXT_REDIRECT:/pending");
+    expect(mocks.updateUser).toHaveBeenCalledWith({ password: "initial-invite-password" });
+  });
+
+  it("does not allow an expired invitation session to set a password", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: { message: "Auth session missing" } });
+    const result = await setInvitePasswordAction(initialState, form({
+      password: "initial-invite-password",
+      confirmPassword: "initial-invite-password",
+    }));
+    expect(result.kind).toBe("error");
+    expect(mocks.updateUser).not.toHaveBeenCalled();
   });
 
   it("terminates the local session and redirects to login", async () => {
