@@ -9,11 +9,13 @@ export default async function CoursesPage({ searchParams }: { searchParams: Prom
   const identity = await requireAppIdentity();
   const params = await searchParams;
   const supabase = await createClient();
-  const [departmentResult, courseResult] = await Promise.all([
+  const [departmentResult, courseResult, institutionResult] = await Promise.all([
     supabase.from("departments").select("id,institution_id,name").order("name").limit(200),
     supabase.from("courses").select("id,institution_id,department_id,course_code,course_title,credit_units,course_level,status").order("course_code").limit(500),
+    supabase.from("institutions").select("id,name").order("name").limit(100),
   ]);
   const departments = departmentResult.data ?? [];
+  const institutions = institutionResult.data ?? [];
   const allCourses = courseResult.data ?? [];
   const q = (params.q ?? "").trim().slice(0, 80);
   const field = params.field === "title" ? "title" : "code";
@@ -28,13 +30,14 @@ export default async function CoursesPage({ searchParams }: { searchParams: Prom
     canAccessPermission(identity.memberships, PERMISSIONS.institutionCoursesManage, d.institution_id) ||
     canAccessPermission(identity.memberships, PERMISSIONS.departmentCoursesManage, d.institution_id, d.id)
   );
+  const manageableInstitutions = institutions.filter((i) => manageable.some((d) => d.institution_id === i.id));
   return <>
     <AcademicHeading title="Course catalogue" description="Manage courses by department. Course codes are unique within each department and institution; course level values remain institution-defined." />
     <AcademicNotice saved={params.saved} error={params.error} />
     {manageable.length > 0 && <AcademicPanel title="Create course">
       <form action={createCourse} className="grid gap-4 sm:grid-cols-2">
         <AcademicField label="Department"><AcademicSelect name="department_id" required defaultValue=""><option value="" disabled>Select department</option>{manageable.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</AcademicSelect></AcademicField>
-        <AcademicField label="Institution ID"><AcademicInput name="institution_id" required placeholder="Institution UUID for selected department" /></AcademicField>
+        <AcademicField label="Institution"><AcademicSelect name="institution_id" required defaultValue=""><option value="" disabled>Select institution</option>{manageableInstitutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</AcademicSelect></AcademicField>
         <AcademicField label="Course code"><AcademicInput name="course_code" required maxLength={24} placeholder="CSC101" /></AcademicField>
         <AcademicField label="Course title"><AcademicInput name="course_title" required maxLength={180} /></AcademicField>
         <AcademicField label="Credit units"><AcademicInput name="credit_units" type="number" min={1} max={30} required /></AcademicField>
