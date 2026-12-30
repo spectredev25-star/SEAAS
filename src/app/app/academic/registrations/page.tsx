@@ -10,7 +10,7 @@ const STATUS_OPTIONS = ["registered", "dropped", "withdrawn", "cancelled"];
 export default async function RegistrationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; department_id?: string; session_id?: string; semester_id?: string; status?: string; error?: string; saved?: string }>;
+  searchParams: Promise<{ q?: string; department_id?: string; session_id?: string; semester_id?: string; status?: string; page?: string; error?: string; saved?: string }>;
 }) {
   const identity = await requireAppIdentity();
   const params = await searchParams;
@@ -60,6 +60,7 @@ export default async function RegistrationsPage({
   const students = studentResult?.data ?? [];
   const courses = courseResult?.data ?? [];
   const search = (params.q ?? "").trim().slice(0, 100);
+  const pageNumber = Math.max(1, Math.min(1000, Number.parseInt(params.page ?? "1", 10) || 1));
   const status = STATUS_OPTIONS.includes(params.status as (typeof STATUS_OPTIONS)[number]) ? params.status as (typeof STATUS_OPTIONS)[number] : null;
   const sessionId = sessions.some((session) => session.id === params.session_id) ? params.session_id! : null;
   const semesterId = semesters.some((semester) => semester.id === params.semester_id) ? params.semester_id! : null;
@@ -72,7 +73,7 @@ export default async function RegistrationsPage({
     target_semester_id: semesterId,
     target_status: status,
     target_limit: 100,
-    target_offset: 0,
+    target_offset: (pageNumber - 1) * 100,
   }) : { data: [], error: null };
 
   return <>
@@ -81,6 +82,7 @@ export default async function RegistrationsPage({
     {!readableDepartments.length ? <AcademicPanel title="No registration access"><p className="text-sm text-zinc-400">Your account does not have course-registration read or management permission in an academic department.</p></AcademicPanel> : <>
       <AcademicPanel title="Search registration history" description="Search by matriculation number, student name, course code or course title.">
         <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <input type="hidden" name="page" value="1" />
           <AcademicField label="Department">
             <AcademicSelect name="department_id" defaultValue={selectedDepartment?.id}>
               {readableDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
@@ -140,6 +142,28 @@ export default async function RegistrationsPage({
             </article>)}
           </div>}
       </AcademicPanel>
+
+      </AcademicPanel>
+
+      {registrations && (pageNumber > 1 || registrations.length === 100) ? <nav aria-label="Registration history pages" className="flex items-center justify-between">
+        {pageNumber > 1 ? <Link href={(() => {
+          const query = new URLSearchParams({ department_id: selectedDepartment!.id, page: String(pageNumber - 1) });
+          if (search) query.set("q", search);
+          if (sessionId) query.set("session_id", sessionId);
+          if (semesterId) query.set("semester_id", semesterId);
+          if (status) query.set("status", status);
+          return "?" + query.toString();
+        })()} className="text-sm font-semibold text-orange-400 hover:text-orange-300">Previous page</Link> : <span />}
+        <span className="text-xs text-zinc-500">Page {pageNumber}</span>
+        {registrations.length === 100 ? <Link href={(() => {
+          const query = new URLSearchParams({ department_id: selectedDepartment!.id, page: String(pageNumber + 1) });
+          if (search) query.set("q", search);
+          if (sessionId) query.set("session_id", sessionId);
+          if (semesterId) query.set("semester_id", semesterId);
+          if (status) query.set("status", status);
+          return "?" + query.toString();
+        })()} className="text-sm font-semibold text-orange-400 hover:text-orange-300">Next page</Link> : <span />}
+      </nav> : null}
 
       {canManage && selectedDepartment && selectedInstitution ? <AcademicPanel title="Manual course registration" description="Manual registration is limited to active students and active courses in the selected department. A reason is mandatory and all changes are audited.">
         <form action={createManualCourseRegistration} className="grid gap-4 sm:grid-cols-2">
