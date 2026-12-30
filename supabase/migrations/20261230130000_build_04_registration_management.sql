@@ -1356,4 +1356,88 @@ $build04$;
 revoke all on function public.commit_import_batch(uuid) from public, anon;
 grant execute on function public.commit_import_batch(uuid) to authenticated;
 
+
+create or replace function public.search_course_registrations(
+  target_institution_id uuid,
+  target_department_id uuid,
+  target_search text default null,
+  target_session_id uuid default null,
+  target_semester_id uuid default null,
+  target_status text default null,
+  target_limit integer default 50,
+  target_offset integer default 0
+)
+returns table (
+  registration_id uuid,
+  student_id uuid,
+  matric_number text,
+  student_name text,
+  course_id uuid,
+  course_code text,
+  course_title text,
+  academic_session_id uuid,
+  academic_session_name text,
+  semester_id uuid,
+  semester_name text,
+  status text,
+  status_reason text,
+  updated_at timestamptz
+)
+language plpgsql
+security invoker
+set search_path = ''
+as $search$
+begin
+  if not (
+    (select private.has_permission('department.course_registrations.read', target_institution_id, target_department_id))
+    or (select private.has_permission('department.course_registrations.manage', target_institution_id, target_department_id))
+    or (select private.has_permission('institution.registration_import.manage', target_institution_id))
+  ) then
+    raise exception 'Not authorised to read registrations in this scope' using errcode = '42501';
+  end if;
+  if target_search is not null and pg_catalog.char_length(target_search) > 100 then
+    raise exception 'Search term is too long' using errcode = '22023';
+  end if;
+  if target_status is not null and target_status not in ('registered', 'dropped', 'withdrawn', 'cancelled') then
+    raise exception 'Unsupported registration status filter' using errcode = '22023';
+  end if;
+
+  return query
+  select
+    cr.id, s.id, s.matric_number,
+    pg_catalog.concat_ws(' ', s.first_name, nullif(s.middle_name, ''), s.last_name),
+    c.id, c.course_code, c.course_title,
+    ac.id, ac.name, sm.id, sm.name,
+    cr.status, cr.status_reason, cr.updated_at
+  from public.course_registrations cr
+  join public.students s on s.id = cr.student_id
+    and s.institution_id = cr.institution_id and s.department_id = cr.department_id
+  join public.courses c on c.id = cr.course_id
+    and c.institution_id = cr.institution_id and c.department_id = cr.department_id
+  join public.academic_sessions ac on ac.id = cr.academic_session_id
+    and ac.institution_id = cr.institution_id
+  join public.semesters sm on sm.id = cr.semester_id
+    and sm.academic_session_id = cr.academic_session_id and sm.institution_id = cr.institution_id
+  where cr.institution_id = target_institution_id
+    and cr.department_id = target_department_id
+    and (target_session_id is null or cr.academic_session_id = target_session_id)
+    and (target_semester_id is null or cr.semester_id = target_semester_id)
+    and (target_status is null or cr.status = target_status)
+    and (
+      nullif(pg_catalog.btrim(target_search), '') is null
+      or s.matric_number ilike '%' || target_search || '%'
+      or s.first_name ilike '%' || target_search || '%'
+      or s.middle_name ilike '%' || target_search || '%'
+      or s.last_name ilike '%' || target_search || '%'
+      or c.course_code ilike '%' || target_search || '%'
+      or c.course_title ilike '%' || target_search || '%'
+    )
+  order by ac.start_date desc, sm.semester_number desc, c.course_code asc, cr.created_at desc
+  limit greatest(1, least(coalesce(target_limit, 50), 100))
+  offset greatest(0, least(coalesce(target_offset, 0), 100000));
+end;
+$search$;
+revoke all on function public.search_course_registrations(uuid, uuid, text, uuid, uuid, text, integer, integer) from public, anon;
+grant execute on function public.search_course_registrations(uuid, uuid, text, uuid, uuid, text, integer, integer) to authenticated;
+
 commit;
