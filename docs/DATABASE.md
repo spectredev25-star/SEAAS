@@ -81,7 +81,7 @@ The additive migration `20261230130000_build_04_registration_management.sql` ext
 New tables:
 
 - `course_registrations`: department/institution-scoped registrations with composite foreign keys to the existing student, course, academic session and semester records. The student/course/session/semester tuple is unique. Registration scope and identity fields are immutable after insert; manual creation and status changes require a reason.
-- `import_batches`: checksum-protected batch metadata, workflow state, scope, uploader, approval metadata and processing totals. Repeated identical files are rejected within the same institution/department/import type.
+- `import_batches`: checksum-protected batch metadata, workflow state, scope, uploader, approval metadata, processing totals and nullable `source_file_deleted_at` marker. Repeated identical files are rejected within the same institution/department/import type.
 - `import_batch_rows`: bounded staging rows with raw/mapped JSON, server-derived validation errors and row state. A batch is limited to 25,000 rows and each staged JSON payload to 32 KiB.
 - `import_approvals`: approval/rejection decisions; inserts are performed through a permission-checked RPC.
 - `import_mapping_templates`: reusable mapping templates scoped to institution and department.
