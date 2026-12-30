@@ -25,7 +25,7 @@
 ## Authentication and authorization
 
 - No public registration. Accounts are invited by trusted institution operators.
-- Email verification and password recovery use PKCE callback exchange.
+- Invitation, email confirmation and password recovery use server-side `verifyOtp()` token-hash verification; `/auth/callback` also supports PKCE code exchange.
 - Protected application access requires a verified Auth user, active profile and active membership.
 - Roles are separate from permissions. User memberships carry explicit institution and department scope.
 - Permission checks are centralised in `src/lib/auth/server.ts`; permission identifiers are centralised in `src/lib/auth/permissions.ts`.
