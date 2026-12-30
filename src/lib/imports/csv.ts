@@ -16,7 +16,7 @@ function detectDelimiter(source: string): "," | ";" | "\t" {
     } else if (!quoted && (char === "\n" || char === "\r")) break;
     else if (!quoted && counts.has(char)) counts.set(char, (counts.get(char) ?? 0) + 1);
   }
-  return ([",", ";", "\t"] as const).sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0))[0];
+  return [",", ";", "\t"].sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0))[0] as "," | ";" | "\t";
 }
 
 export function parseCsv(sourceText: string): CsvTable {
