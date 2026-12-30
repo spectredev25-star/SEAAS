@@ -866,12 +866,13 @@ end;
 $build04$;
 
 insert into public.import_batches (
-  id, institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by
+  id, institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by, import_options
 ) values (
   '90000000-0000-4000-8000-000000000001',
   '20000000-0000-4000-8000-000000000001',
   '30000000-0000-4000-8000-000000000001',
-  'students', 'students.csv', repeat('a', 64), '10000000-0000-4000-8000-000000000001'
+  'students', 'students.csv', repeat('a', 64), '10000000-0000-4000-8000-000000000001',
+  '{"expected_rows":1}'::jsonb
 );
 select public.transition_import_batch(
   '90000000-0000-4000-8000-000000000001', 'validating'
@@ -879,7 +880,7 @@ select public.transition_import_batch(
 
 select public.stage_import_batch_rows(
   '90000000-0000-4000-8000-000000000001',
-  '[{"raw_data":{"Matric No":"SEAAS/27/004","First Name":"Import","Last Name":"Student"}}]'::jsonb
+  '[{"row_number":1,"raw_data":{"Matric No":"SEAAS/27/004","First Name":"Import","Last Name":"Student"}}]'::jsonb
 );
 select public.validate_import_batch_rows(
   '90000000-0000-4000-8000-000000000001',
@@ -915,12 +916,12 @@ insert into public.import_batches (
   '30000000-0000-4000-8000-000000000001',
   'course_registrations', 'registrations.csv', repeat('b', 64),
   '10000000-0000-4000-8000-000000000001',
-  '{"academic_session_id":"40000000-0000-4000-8000-000000000001","semester_id":"50000000-0000-4000-8000-000000000001"}'::jsonb
+  '{"expected_rows":1,"academic_session_id":"40000000-0000-4000-8000-000000000001","semester_id":"50000000-0000-4000-8000-000000000001"}'::jsonb
 );
 select public.transition_import_batch('90000000-0000-4000-8000-000000000002', 'validating');
 select public.stage_import_batch_rows(
   '90000000-0000-4000-8000-000000000002',
-  '[{"raw_data":{"Matric No":"SEAAS/26/001","Course Code":"CSC101"}}]'::jsonb
+  '[{"row_number":1,"raw_data":{"Matric No":"SEAAS/26/001","Course Code":"CSC101"}}]'::jsonb
 );
 select public.validate_import_batch_rows(
   '90000000-0000-4000-8000-000000000002',
