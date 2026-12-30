@@ -26,7 +26,7 @@ const secretPatterns = [
   /(?:SUPABASE_)?SERVICE_ROLE_KEY\s*[:=]\s*[^\s"'#]{8,}/i,
   /SUPABASE_SECRET_KEY\s*[:=]\s*[^\s"'#]{8,}/i,
   /NEXT_PUBLIC_[A-Z0-9_]*(?:SERVICE|SECRET|PRIVATE|ADMIN)_KEY\s*[:=]/i,
-  /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY/i,
+  new RegExp("SUPABASE_" + "SERVICE_ROLE_KEY|SUPABASE_" + "SECRET_KEY", "i"),
 ];
 
 function containsPrivilegedJwt(source) {
