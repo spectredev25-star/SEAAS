@@ -3,7 +3,7 @@
 ## Implemented safeguards
 
 - Supabase Auth email/password only; no public sign-up UI.
-- Server-side PKCE callback exchange and same-origin redirect validation.
+- Server-side token-hash verification for invite, email confirmation and recovery; PKCE callback exchange remains available with canonical-origin redirect validation.
 - Cookie sessions managed by `@supabase/ssr`; Next.js 16 Proxy refreshes via `getClaims()`.
 - Protected server operations validate identity with `getUser()`, confirmed email, active profile and active membership.
 - Generic sign-in and recovery responses reduce account enumeration.
