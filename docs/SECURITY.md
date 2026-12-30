@@ -53,7 +53,7 @@ The Build 04 migration is designed to preserve the existing institution/departme
 - Import source files are configured for a private Storage bucket with scoped read/insert policies; there are no public URLs or client delete/update policies.
 - The private import audit log records actors, changed fields and status transitions without copying student PII values or source contents.
 
-**Not yet verified or implemented:** the migration is still branch-only and must pass the PostgreSQL CI migration/RLS tests before it is applied. The application must still inspect actual CSV/XLSX signatures, enforce file and decompression limits, reject macros/formulas/external references, safely encode downloadable error reports, and complete authenticated upload/approval/browser tests. These are release blockers; MIME declarations and database schema constraints alone do not establish safe file handling.
+**Remaining security and release work:** the migration is still branch-only and must pass final isolated Supabase migration verification before any production application. The source-file bucket is private and has scoped read/insert policies, but there is no automated retention/deletion job yet. The branch has parser and export tests plus PostgreSQL/RLS integration coverage; it does not yet have authenticated Build 04 browser workflows against real Supabase Auth, concurrent-import tests or forced-rollback regression tests. Update modes also remain unimplemented, so existing records are not silently overwritten. Keep production migration unapplied until these gaps are closed.
 
 ## Build 03 data protection
 
