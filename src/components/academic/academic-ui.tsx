@@ -30,6 +30,15 @@ export function AcademicNotice({ saved, error }: { saved?: string; error?: strin
     error === "invalid" ? "Some fields are invalid or violate an academic relationship." :
     error === "photo" ? "The image could not be uploaded. Use JPEG, PNG or WebP up to 5 MB." :
     error === "forbidden" ? "You are not authorised to perform that operation." :
+    error === "file" ? "The file is invalid. Upload a UTF-8 CSV or a valid .xlsx workbook up to 10 MiB." :
+    error === "duplicate" ? "This exact file has already been imported in this department." :
+    error === "upload" ? "The private file upload failed. The batch was closed without processing." :
+    error === "staging" ? "The import rows could not be staged completely. The batch was closed." :
+    error === "mapping" ? "Choose a valid source column for every required field; do not map one column to multiple fields." :
+    error === "validation" ? "Server-side validation could not finish. No records were written." :
+    error === "approval" ? "The approval decision could not be recorded." :
+    error === "commit" ? "The approved batch could not be committed. The database transaction was rolled back." :
+    error === "no-valid-rows" ? "No rows passed validation. This batch cannot be approved." :
     "The operation could not be completed. Please verify the record and try again.";
   return <p role="status" className="rounded-lg border border-white/10 bg-zinc-900 px-4 py-3 text-sm text-zinc-300">{message}</p>;
 }
