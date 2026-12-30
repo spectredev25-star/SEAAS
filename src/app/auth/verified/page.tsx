@@ -1,10 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AuthPanel } from "@/components/auth/auth-panel";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Email verified" };
 
-export default function EmailVerifiedPage() {
+export default async function EmailVerifiedPage() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) redirect("/login");
+  if (!data.user.email_confirmed_at) redirect("/auth/error?reason=verification");
+
   return (
     <AuthPanel
       eyebrow="Verification complete"

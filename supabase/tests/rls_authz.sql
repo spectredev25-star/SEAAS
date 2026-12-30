@@ -99,6 +99,9 @@ begin
   if private.has_permission('department.memberships.manage', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002') then
     raise exception 'Department admin can access another department';
   end if;
+  if private.has_permission('department.memberships.manage', null, '30000000-0000-4000-8000-000000000001') then
+    raise exception 'Department permission check accepted a missing institution scope';
+  end if;
   if has_table_privilege(current_user, 'public.user_memberships', 'INSERT')
      or has_table_privilege(current_user, 'public.user_memberships', 'UPDATE')
      or has_table_privilege(current_user, 'public.user_memberships', 'DELETE') then

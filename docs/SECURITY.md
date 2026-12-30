@@ -7,6 +7,7 @@
 - Cookie sessions managed by `@supabase/ssr`; Next.js 16 Proxy refreshes via `getClaims()`.
 - Protected server operations validate identity with `getUser()`, confirmed email, active profile and active membership.
 - Generic sign-in and recovery responses reduce account enumeration.
+- Password input is preserved verbatim; only email addresses are trimmed and normalized.
 - No credentials or tokens are logged.
 - No service-role or secret key is referenced or exposed.
 - Role, permission and membership changes have no authenticated write grants.
@@ -19,18 +20,20 @@
 ## Authorization invariants
 
 - Lecturer permissions do not include department administration.
-- Department-scoped permissions require the exact department and institution.
+- Department-scoped permissions require both the exact department and institution.
 - Institution administrators are institution-scoped.
 - Platform administrators receive platform permissions only; platform directory read does not grant academic-record access.
 - Users can read only their own membership rows.
 - Users cannot write their own role, membership, institution scope, department scope or account status.
 - An unverified, pending, suspended, disabled or unprovisioned account fails closed.
 
-## Database security
+## Database security and tests
 
 All seven application tables in `public` have RLS enabled. Authenticated table grants are read-only except profile updates to `full_name` and `avatar_url`. No anonymous table grants are issued. RLS policies use `TO authenticated` and explicit ownership or scope predicates.
 
 The `private` schema must not be added to PostgREST's exposed schemas. Its SECURITY DEFINER functions run with an empty search path and fully qualified object names. Do not move them into `public` or grant execution to `anon`.
+
+`supabase/tests/rls_authz.sql` exercises separate transaction-scoped test identities for department administrators, lecturers, institution administrators and platform administrators. It checks profile and membership isolation, cross-department and cross-institution denial, role-scope constraints, duplicate membership prevention, write-grant denial, and the requirement to pair department IDs with institution IDs. The script ends with `ROLLBACK`; it was executed against the empty SEAAS project and the fixture counts were verified to be zero afterward. The SQL test is currently a manual database test, not part of GitHub Actions.
 
 ## Security issue found during project inspection
 
@@ -44,7 +47,7 @@ Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFIN
 - Add secret scanning and dependency update automation.
 - Review and pin third-party GitHub Actions to immutable SHAs.
 - Add a Content Security Policy after confirming all required origins.
-- Add database-backed RLS tests using separate authenticated identities in an isolated test database before storing real academic data.
+- Run the RLS SQL integration test against a dedicated isolated test database in the release pipeline before real academic data is stored.
 - Add route/action authorization tests for every new resource and operation.
 - Define audit logging, retention, backup, recovery and incident response before real examination data is loaded.
 
