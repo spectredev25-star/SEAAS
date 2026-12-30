@@ -542,6 +542,51 @@ export type Database = {
           user_id: string
         }[]
       }
+      search_courses: {
+        Args: {
+          department_filter?: string
+          page_number?: number
+          page_size?: number
+          search_field?: string
+          search_term?: string
+        }
+        Returns: {
+          course_code: string
+          course_level: string
+          course_title: string
+          credit_units: number
+          department_id: string
+          id: string
+          institution_id: string
+          status: string
+          total_count: number
+        }[]
+      }
+      search_students: {
+        Args: {
+          department_filter?: string
+          level_filter?: string
+          page_number?: number
+          page_size?: number
+          search_field?: string
+          search_term?: string
+          status_filter?: string
+        }
+        Returns: {
+          admission_year: number
+          current_level: string
+          department_id: string
+          first_name: string
+          id: string
+          institution_id: string
+          last_name: string
+          matric_number: string
+          middle_name: string
+          programme: string
+          student_status: string
+          total_count: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
