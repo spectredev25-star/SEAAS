@@ -24,14 +24,16 @@ export function AcademicHeading({ title, description, action }: { title: string;
 }
 
 export function AcademicNotice({ saved, error }: { saved?: string; error?: string }) {
-  if (saved !== "1" && !error) return null;
-  const message = saved === "1" ? "Changes saved successfully." :
-    error === "duplicate" ? "A record with these details already exists." :
+  if (!saved && !error) return null;
+  const message = saved === "registration" ? "Manual course registration created." :
+    saved === "status" ? "Registration status updated and recorded in the audit trail." :
+    saved ? "Changes saved successfully." :
+    error === "duplicate" ? "A registration with this student, course, session and semester already exists." :
+    error === "duplicate-file" ? "This exact file has already been imported in this department." :
     error === "invalid" ? "Some fields are invalid or violate an academic relationship." :
     error === "photo" ? "The image could not be uploaded. Use JPEG, PNG or WebP up to 5 MB." :
     error === "forbidden" ? "You are not authorised to perform that operation." :
     error === "file" ? "The file is invalid. Upload a UTF-8 CSV or a valid .xlsx workbook up to 10 MiB." :
-    error === "duplicate" ? "This exact file has already been imported in this department." :
     error === "upload" ? "The private file upload failed. The batch was closed without processing." :
     error === "staging" ? "The import rows could not be staged completely. The batch was closed." :
     error === "mapping" ? "Choose a valid source column for every required field; do not map one column to multiple fields." :
@@ -39,6 +41,7 @@ export function AcademicNotice({ saved, error }: { saved?: string; error?: strin
     error === "approval" ? "The approval decision could not be recorded." :
     error === "commit" ? "The approved batch could not be committed. The database transaction was rolled back." :
     error === "no-valid-rows" ? "No rows passed validation. This batch cannot be approved." :
+    error === "save" ? "The database rejected the requested change. Check the scope and record state." :
     "The operation could not be completed. Please verify the record and try again.";
   return <p role="status" className="rounded-lg border border-white/10 bg-zinc-900 px-4 py-3 text-sm text-zinc-300">{message}</p>;
 }
