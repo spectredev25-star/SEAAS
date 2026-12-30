@@ -46,7 +46,7 @@ The `user_memberships` foreign key ties each department to its institution. A tr
 - Student rows are institutional records and are not Supabase Auth identities.
 - Lecturer assignments reference existing Auth users, active lecturer/coordinator memberships, courses and academic sessions. Assignment scope is immutable; revocation preserves history.
 - private.academic_audit_log records actor, action, entity, record ID, scope and changed field names. It does not store student field values.
-- Student photographs live in the private student-photos Storage bucket. Uploads are server-validated by image signature and size; profile pages use 60-second signed URLs.
+- Student photographs live in the private student-photos Storage bucket. The authenticated Supabase Edge Function validates image signature and size before using its server-only Storage client; direct client uploads are blocked. Profile pages use 60-second signed URLs.
 
 ## Caching
 
