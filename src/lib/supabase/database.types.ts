@@ -726,6 +726,20 @@ export type Database = {
         Args: { target_batch_id: string; target_rows: Json }
         Returns: number
       }
+
+      search_course_registrations: {
+        Args: {
+          target_institution_id: string; target_department_id: string; target_search?: string | null;
+          target_session_id?: string | null; target_semester_id?: string | null; target_status?: string | null;
+          target_limit?: number; target_offset?: number;
+        }
+        Returns: {
+          registration_id: string; student_id: string; matric_number: string; student_name: string;
+          course_id: string; course_code: string; course_title: string; academic_session_id: string;
+          academic_session_name: string; semester_id: string; semester_name: string; status: string;
+          status_reason: string | null; updated_at: string;
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
