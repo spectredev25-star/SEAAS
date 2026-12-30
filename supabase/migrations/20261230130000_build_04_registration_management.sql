@@ -491,8 +491,8 @@ begin
 
   -- Public callers may only start validation and submit a completed preview.
   -- Processing and terminal states are reserved for the atomic commit function.
-  allowed := (batch.status = 'uploaded' and target_status = 'validating' and batch.uploaded_by = (select auth.uid()))
-    or (batch.status = 'validating' and target_status = 'awaiting_approval' and batch.uploaded_by = (select auth.uid()));
+  allowed := (batch.status = 'uploaded' and target_status in ('validating', 'failed') and batch.uploaded_by = (select auth.uid()))
+    or (batch.status = 'validating' and target_status in ('awaiting_approval', 'failed') and batch.uploaded_by = (select auth.uid()));
 
   if not allowed then
     raise exception 'Invalid import batch state transition' using errcode = '23514';
@@ -500,7 +500,7 @@ begin
 
   if target_status = 'awaiting_approval' then
     if target_total is null or target_valid is null or target_invalid is null or target_duplicates is null
-      or target_total < 1 or target_valid < 0 or target_invalid < 0 or target_duplicates < 0
+      or target_total < 1 or target_valid < 1 or target_invalid < 0 or target_duplicates < 0
       or target_valid + target_invalid + target_duplicates <> target_total
       or exists (select 1 from public.import_batch_rows r where r.batch_id = target_batch_id and r.row_status = 'pending')
       or target_total <> (select count(*) from public.import_batch_rows r where r.batch_id = target_batch_id)
