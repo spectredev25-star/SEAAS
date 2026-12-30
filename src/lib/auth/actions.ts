@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { getCanonicalAppOrigin } from "@/lib/auth/origin";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthActionState = { kind: "idle" | "error" | "success"; message: string };
@@ -42,21 +43,11 @@ export async function requestPasswordResetAction(
   };
   if (!validEmail(email)) return genericResponse;
 
-  const appUrl = process.env.APP_URL;
-  if (!appUrl) return { kind: "error", message: "Password recovery is temporarily unavailable." };
-
-  let redirectTo: string;
-  try {
-    const baseUrl = new URL(appUrl);
-    if (process.env.NODE_ENV === "production" && baseUrl.protocol !== "https:") {
-      return { kind: "error", message: "Password recovery is temporarily unavailable." };
-    }
-    const callback = new URL("/auth/confirm", baseUrl);
-    callback.searchParams.set("next", "/reset-password");
-    redirectTo = callback.toString();
-  } catch {
-    return { kind: "error", message: "Password recovery is temporarily unavailable." };
-  }
+  const appOrigin = getCanonicalAppOrigin();
+  if (!appOrigin) return { kind: "error", message: "Password recovery is temporarily unavailable." };
+  const callback = new URL("/auth/confirm", appOrigin);
+  callback.searchParams.set("next", "/reset-password");
+  const redirectTo = callback.toString();
 
   const supabase = await createClient();
   await supabase.auth.resetPasswordForEmail(email, { redirectTo });
