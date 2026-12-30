@@ -8,7 +8,7 @@ describe("import error CSV export", () => {
 
   it("neutralizes spreadsheet formula injection including leading control whitespace", () => {
     expect(escapeCsvCell("=HYPERLINK(1)")).toBe('"\'=HYPERLINK(1)"');
-    expect(escapeCsvCell("\t+SUM(1,2)")).toBe('"\'\\t+SUM(1,2)"');
+    expect(escapeCsvCell("\t+SUM(1,2)")).toBe('"\'\t+SUM(1,2)"');
     expect(escapeCsvCell("@cmd")).toBe('"\'@cmd"');
     expect(escapeCsvCell("-1+2")).toBe('"\'-1+2"');
   });
