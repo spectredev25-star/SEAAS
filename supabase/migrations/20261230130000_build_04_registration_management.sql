@@ -1040,6 +1040,152 @@ $build04$;
 revoke all on function public.validate_import_batch_row(uuid, uuid, jsonb) from public, anon;
 grant execute on function public.validate_import_batch_row(uuid, uuid, jsonb) to authenticated;
 
+
+create or replace function private.stage_import_batch_rows(
+  target_batch_id uuid,
+  target_rows jsonb
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $stage$
+declare
+  batch public.import_batches%rowtype;
+  inserted_count integer;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  if target_rows is null or pg_catalog.jsonb_typeof(target_rows) <> 'array'
+    or pg_catalog.jsonb_array_length(target_rows) < 1
+    or pg_catalog.jsonb_array_length(target_rows) > 25000 then
+    raise exception 'Import staging requires between 1 and 25,000 rows' using errcode = '22023';
+  end if;
+
+  select * into batch from public.import_batches where id = target_batch_id for share;
+  if not found or batch.status <> 'validating' or batch.uploaded_by <> (select auth.uid()) then
+    raise exception 'Import batch is not available for staging' using errcode = '42501';
+  end if;
+  if not (
+    (batch.import_type = 'students' and (
+      (select private.has_permission('institution.student_import.manage', batch.institution_id))
+      or (select private.has_permission('department.student_import.manage', batch.institution_id, batch.department_id))
+    ))
+    or (batch.import_type = 'course_registrations' and (
+      (select private.has_permission('institution.registration_import.manage', batch.institution_id))
+      or (select private.has_permission('department.registration_import.manage', batch.institution_id, batch.department_id))
+    ))
+  ) then
+    raise exception 'Not authorised for this import batch' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.import_batch_rows r where r.batch_id = target_batch_id) then
+    raise exception 'Import rows have already been staged for this batch' using errcode = '23514';
+  end if;
+  if exists (
+    select 1 from pg_catalog.jsonb_array_elements(target_rows) as item(value)
+    where pg_catalog.jsonb_typeof(item.value->'raw_data') <> 'object'
+      or pg_catalog.pg_column_size(item.value->'raw_data') > 32768
+  ) then
+    raise exception 'Every staged row must contain a JSON object no larger than 32 KiB' using errcode = '22023';
+  end if;
+
+  insert into public.import_batch_rows(batch_id, row_number, raw_data)
+  select target_batch_id, item.ordinality::integer, item.value->'raw_data'
+  from pg_catalog.jsonb_array_elements(target_rows) with ordinality as item(value, ordinality)
+  order by item.ordinality;
+
+  get diagnostics inserted_count = row_count;
+  return inserted_count;
+end;
+$stage$;
+revoke all on function private.stage_import_batch_rows(uuid, jsonb) from public, anon;
+grant execute on function private.stage_import_batch_rows(uuid, jsonb) to authenticated;
+
+create or replace function public.stage_import_batch_rows(
+  target_batch_id uuid,
+  target_rows jsonb
+)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $stage$
+  select private.stage_import_batch_rows(target_batch_id, target_rows);
+$stage$;
+revoke all on function public.stage_import_batch_rows(uuid, jsonb) from public, anon;
+grant execute on function public.stage_import_batch_rows(uuid, jsonb) to authenticated;
+
+create or replace function private.validate_import_batch_rows(
+  target_batch_id uuid,
+  target_rows jsonb
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $validate$
+declare
+  batch public.import_batches%rowtype;
+  item record;
+  processed_count integer := 0;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  if target_rows is null or pg_catalog.jsonb_typeof(target_rows) <> 'array'
+    or pg_catalog.jsonb_array_length(target_rows) < 1
+    or pg_catalog.jsonb_array_length(target_rows) > 25000 then
+    raise exception 'Validation requires between 1 and 25,000 mapped rows' using errcode = '22023';
+  end if;
+
+  select * into batch from public.import_batches where id = target_batch_id for share;
+  if not found or batch.status <> 'validating' or batch.uploaded_by <> (select auth.uid()) then
+    raise exception 'Import batch is not available for validation' using errcode = '42501';
+  end if;
+  if pg_catalog.jsonb_array_length(target_rows) <> (
+    select pg_catalog.count(*) from public.import_batch_rows r where r.batch_id = target_batch_id
+  ) then
+    raise exception 'Mapped row count does not match staged row count' using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from pg_catalog.jsonb_array_elements(target_rows) as item(value)
+    where nullif(item.value->>'row_id', '') is null
+      or pg_catalog.jsonb_typeof(item.value->'mapped_data') <> 'object'
+  ) then
+    raise exception 'Every mapped row requires a row ID and JSON object' using errcode = '22023';
+  end if;
+
+  for item in
+    select value from pg_catalog.jsonb_array_elements(target_rows)
+  loop
+    perform private.validate_import_batch_row(
+      target_batch_id,
+      (item.value->>'row_id')::uuid,
+      item.value->'mapped_data'
+    );
+    processed_count := processed_count + 1;
+  end loop;
+  return processed_count;
+end;
+$validate$;
+revoke all on function private.validate_import_batch_rows(uuid, jsonb) from public, anon;
+grant execute on function private.validate_import_batch_rows(uuid, jsonb) to authenticated;
+
+create or replace function public.validate_import_batch_rows(
+  target_batch_id uuid,
+  target_rows jsonb
+)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $validate$
+  select private.validate_import_batch_rows(target_batch_id, target_rows);
+$validate$;
+revoke all on function public.validate_import_batch_rows(uuid, jsonb) from public, anon;
+grant execute on function public.validate_import_batch_rows(uuid, jsonb) to authenticated;
+
 -- Commit is one PostgreSQL transaction. Unique constraints remain authoritative
 -- for races across independently validated batches; conflicts become skipped rows.
 create or replace function private.commit_import_batch(target_batch_id uuid)
