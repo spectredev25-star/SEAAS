@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Smart Examination Access and Assessment System",
-  "packageManager": "pnpm@10.26.1",
+  "packageManager": "pnpm@12.31.0",
   "engines": { "node": ">=22.0.0" },
   "scripts": {
     "dev": "next dev",

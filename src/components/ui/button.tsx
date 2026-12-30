@@ -33,5 +33,7 @@ export function Button(props: ButtonProps) {
   }
 
   const { children, variant: _variant, className: _className, ...buttonProps } = props;
+  void _variant;
+  void _className;
   return <button className={className} {...buttonProps}>{children}</button>;
 }

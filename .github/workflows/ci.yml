@@ -14,26 +14,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality:
-    name: Typecheck, lint, tests and production build
+  lockfile:
+    name: Generate and verify pnpm lockfile
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
         with:
-          version: 10.26.1
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+          ref: ${{ github.event.pull_request.head.sha || 'main' }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.31.0
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Generate lockfile when first bootstrapping
+      - name: Resolve and generate lockfile
         run: pnpm install --lockfile-only
-      - name: Commit generated lockfile
+      - name: Commit first lockfile on main
         if: github.event_name == 'push'
         run: |
           if ! git diff --quiet -- pnpm-lock.yaml; then
@@ -43,7 +42,29 @@ jobs:
             git commit -m "chore: add generated pnpm lockfile"
             git push
           fi
-      - name: Install exact locked dependencies
+      - name: Require lockfile to be committed in pull requests
+        if: github.event_name == 'pull_request'
+        run: git diff --exit-code -- pnpm-lock.yaml
+
+  quality:
+    name: Typecheck, lint, tests and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: lockfile
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || 'main' }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.31.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
       - name: TypeScript
         run: pnpm typecheck
@@ -64,17 +85,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: quality
+    permissions:
+      contents: read
     steps:
-      - name: Checkout repository including first-run lockfile commit
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || 'main' }}
       - uses: pnpm/action-setup@v4
         with:
-          version: 10.26.1
+          version: 12.31.0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build
