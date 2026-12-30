@@ -29,7 +29,7 @@ export function AuthPanel({
           <div className="mt-8">{children}</div>
           {footer ? <div className="mt-6 border-t border-white/10 pt-5 text-sm text-zinc-400">{footer}</div> : null}
         </section>
-        <p className="mt-6 text-center text-xs text-zinc-600">Smart Examination Access and Assessment System</p>
+        <p className="mt-6 text-center text-xs text-zinc-600">Smart Examination Access & Assessment System</p>
       </div>
     </main>
   );
