@@ -19,7 +19,7 @@ SEAAS is a security-conscious examination access and assessment platform foundat
 
 ## Requirements
 
-- Node.js 22 LTS or newer supported LTS
+- Node.js 22 or newer
 - pnpm 12.31.0 (the repository pins this in `package.json`)
 
 ## Local setup
@@ -40,7 +40,7 @@ The initial page does not require Supabase credentials. Supabase environment val
 - `pnpm build`
 - `pnpm test:e2e` (requires Playwright Chromium)
 
-GitHub Actions generates the initial lockfile on the first main-branch run, then runs typechecking, linting, unit/component tests, production build, dependency audit, and a browser shell test.
+GitHub Actions configures the runner's temporary Git checkout for the repository's SHA-256 object format, generates the initial lockfile once through the GitHub API if it is absent, and then requires frozen-lockfile installs for all validation jobs. It does not use runner-side `git commit` or `git push`.
 
 ## Environment
 
