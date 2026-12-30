@@ -192,7 +192,7 @@ end;
 $$;
 
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000006', true);
-do $
+do $$
 begin
   if private.is_active_app_user() then
     raise exception 'Unverified user was treated as an active application user';
@@ -207,6 +207,6 @@ begin
     raise exception 'Unverified user can read departmental configuration';
   end if;
 end;
-$;
+$$;
 
 rollback;
