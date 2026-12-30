@@ -4,8 +4,6 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthActionState = { kind: "idle" | "error" | "success"; message: string };
-const idleState: AuthActionState = { kind: "idle", message: "" };
-
 function readString(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
@@ -19,7 +17,7 @@ function validEmail(email: string): boolean {
 }
 
 export async function signInAction(
-  _previousState: AuthActionState = idleState,
+  _previousState: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
   const email = readString(formData, "email").toLowerCase();
