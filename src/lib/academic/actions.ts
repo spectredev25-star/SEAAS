@@ -188,7 +188,7 @@ export async function updateSemester(form: FormData): Promise<void> {
   const supabase = await createClient();
   const { data: current, error: readError } = await supabase.from("semesters").select("id, institution_id").eq("id", id).maybeSingle();
   if (readError || !current) deny(path);
-  requireScoped(identity, current.institution_id, PERMISSIONS.institutionAcademicSessionsManage, PERMISSIONS.departmentAcademicSessionsManage, undefined, path);
+  requireScoped(identity, current.institution_id, PERMISSIONS.institutionAcademicSessionsManage, undefined, undefined, path);
   const name = text(form, "name", 80);
   const numberText = text(form, "semester_number", 4);
   const number = numberText ? Number(numberText) : null;
