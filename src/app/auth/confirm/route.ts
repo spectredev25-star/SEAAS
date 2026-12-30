@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
 
   if (error) {
     const reason = type === "recovery" ? "recovery" : "verification";
-    const response = NextResponse.redirect(new URL(\`/auth/error?reason=${reason}\`, appOrigin));
+    const response = NextResponse.redirect(new URL(`/auth/error?reason=${reason}`, appOrigin));
     response.headers.set("Cache-Control", "private, no-store, max-age=0");
     return response;
   }
