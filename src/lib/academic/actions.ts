@@ -317,8 +317,20 @@ export async function uploadStudentPhoto(form: FormData): Promise<void> {
   const uploadForm = new FormData();
   uploadForm.set("student_id", student.id);
   uploadForm.set("photo", file);
-  const { error } = await supabase.functions.invoke("student-photo-upload", { body: uploadForm });
-  if (error) redirect(path + "?error=photo");
+  const { data: sessionData } = await supabase.auth.getSession();
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!sessionData.session?.access_token || !supabaseUrl || !publishableKey) redirect(path + "?error=photo");
+  const response = await fetch(supabaseUrl.replace(/\\/$/, "") + "/functions/v1/student-photo-upload", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + sessionData.session.access_token,
+      apikey: publishableKey,
+    },
+    body: uploadForm,
+    cache: "no-store",
+  });
+  if (!response.ok) redirect(path + "?error=photo");
   finish(null, path);
 }
 
