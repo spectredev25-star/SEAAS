@@ -49,7 +49,7 @@ async function inspectFile(path, label) {
     return;
   }
   if (containsPrivilegedJwt(content) || secretPatterns.some((pattern) => pattern.test(content))) {
-    failures.push(\`potential privileged credential material in \${label}\`);
+    failures.push("potential privileged credential material in " + label);
   }
 }
 
