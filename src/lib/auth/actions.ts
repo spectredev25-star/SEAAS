@@ -32,7 +32,7 @@ export async function signInAction(
 }
 
 export async function requestPasswordResetAction(
-  _previousState: AuthActionState = idleState,
+  _previousState: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
   const email = readString(formData, "email").toLowerCase();
@@ -64,7 +64,7 @@ export async function requestPasswordResetAction(
 }
 
 export async function updatePasswordAction(
-  _previousState: AuthActionState = idleState,
+  _previousState: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
   const password = readRawString(formData, "password");
