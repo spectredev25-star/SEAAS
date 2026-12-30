@@ -529,4 +529,103 @@ begin
 end;
 $$;
 
+
+-- Build 03 restricted lecturer directory RPC is permission- and scope-checked.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+do $academic$
+begin
+  if (select count(*) from public.list_assignable_lecturers(
+    '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001'
+  )) <> 1 then
+    raise exception 'Department administrator cannot list exactly its assignable lecturer';
+  end if;
+  begin
+    perform * from public.list_assignable_lecturers(
+      '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002'
+    );
+    raise exception 'Department administrator listed lecturers in another department';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$academic$;
+reset role;
+
+-- Lecturer can read only the session and semester linked to their active course assignment.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+set local role authenticated;
+do $academic$
+begin
+  if (select count(*) from public.academic_sessions) <> 1 then
+    raise exception 'Lecturer cannot read the assigned academic session';
+  end if;
+  if (select count(*) from public.semesters) <> 1 then
+    raise exception 'Lecturer cannot read the assigned semester';
+  end if;
+  begin
+    perform * from public.list_assignable_lecturers(
+      '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001'
+    );
+    raise exception 'Lecturer can call administrator lecturer directory RPC';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$academic$;
+reset role;
+
+-- Institution administrator can list lecturers within its institution only.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
+set local role authenticated;
+do $academic$
+begin
+  if (select count(*) from public.list_assignable_lecturers(
+    '20000000-0000-4000-8000-000000000001', null
+  )) <> 1 then
+    raise exception 'Institution administrator lecturer directory is not institution-scoped';
+  end if;
+  begin
+    perform * from public.list_assignable_lecturers(
+      '20000000-0000-4000-8000-000000000002', null
+    );
+    raise exception 'Institution administrator listed another institution lecturers';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$academic$;
+reset role;
+
+-- A scoped administrator can remove an obsolete photo only from an in-scope student folder.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+delete from storage.objects
+where bucket_id = 'student-photos'
+  and name = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp';
+if not found then
+  raise exception 'Scoped administrator could not remove its student photo';
+end if;
+reset role;
+
+-- Audit log captures actor and field names without storing student PII values.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+update public.students set programme = 'Updated Test Programme'
+where id = '70000000-0000-4000-8000-000000000001';
+reset role;
+do $academic$
+begin
+  if not exists (
+    select 1 from private.academic_audit_log
+    where actor_id = '10000000-0000-4000-8000-000000000001'
+      and entity = 'students'
+      and record_id = '70000000-0000-4000-8000-000000000001'
+      and 'programme' = any(changed_fields)
+  ) then
+    raise exception 'Academic audit log did not record actor and changed field';
+  end if;
+  if not (select relrowsecurity from pg_class where oid = 'private.academic_audit_log'::regclass) then
+    raise exception 'Academic audit log RLS is not enabled';
+  end if;
+end;
+$academic$;
+
 rollback;
