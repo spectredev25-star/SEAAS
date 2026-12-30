@@ -49,7 +49,7 @@ All policies use TO authenticated and explicit permission checks. The private sc
 - Maximum size: 5 MiB.
 - Allowed content types: image/jpeg, image/png, image/webp.
 - Object path: institution_uuid/department_uuid/student_uuid/random_uuid.ext.
-- Upload is performed by a server action after checking the image signature and size. File extensions and browser MIME declarations are not trusted.
+- Uploads are routed through the authenticated student-photo-upload Supabase Edge Function (JWT verification enabled). The function checks the actual JPEG/PNG/WebP file signature and 5 MiB limit, uses a server-only service-role client for Storage, and updates the student row through the caller JWT. Direct authenticated Storage INSERT is blocked by a restrictive RLS policy. File extensions and browser MIME declarations are not trusted.
 - Storage object policies separately enforce the corresponding student record's institution/department permissions.
 - Read URLs are signed for 60 seconds. No public bucket or public URL is used.
 
