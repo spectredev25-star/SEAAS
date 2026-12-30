@@ -451,6 +451,20 @@ end;
 $$;
 reset role;
 
+-- Department administrator cannot modify a record in another department.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+do $academic$
+declare affected integer;
+begin
+  update public.students set programme = 'Unauthorised programme'
+  where id = '70000000-0000-4000-8000-000000000002';
+  get diagnostics affected = row_count;
+  if affected <> 0 then raise exception 'Department administrator modified another department student'; end if;
+end;
+$academic$;
+reset role;
+
 -- Institution administrator can manage all academic records within their institution, not another institution.
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
 set local role authenticated;
@@ -460,6 +474,12 @@ begin
   if (select count(*) from public.courses) <> 2 then raise exception 'Institution admin cannot read all institution courses'; end if;
   if (select count(*) from public.academic_sessions) <> 1 then raise exception 'Institution admin crossed institution session boundary'; end if;
   if private.has_permission('institution.students.manage', '20000000-0000-4000-8000-000000000002') then raise exception 'Institution admin received cross-institution permission'; end if;
+  begin
+    insert into public.students (institution_id, department_id, matric_number, first_name, last_name, programme, current_level, admission_year)
+    values ('20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000003', 'CROSS/001', 'Cross', 'Tenant', 'Biology', '100', 2026);
+    raise exception 'Institution administrator inserted a student into another institution';
+  exception when insufficient_privilege then null;
+  end;
 end;
 $$;
 reset role;
@@ -652,6 +672,26 @@ end;
 $academic$;
 reset role;
 
+
+-- Lecturer and coordinator roles receive no administrative permission from Build 03.
+do $academic$
+begin
+  if exists (
+    select 1 from public.role_permissions rp
+    join public.roles r on r.id = rp.role_id
+    join public.permissions p on p.id = rp.permission_id
+    where r.code in ('lecturer', 'course_coordinator')
+      and p.code in (
+        'institution.students.manage', 'institution.courses.manage',
+        'institution.academic_sessions.manage', 'institution.lecturers.assign',
+        'department.students.manage', 'department.courses.manage',
+        'department.academic_sessions.manage', 'department.lecturers.assign'
+      )
+  ) then
+    raise exception 'Lecturer/coordinator received an academic administration permission';
+  end if;
+end;
+$academic$;
 
 -- Search RPCs are SECURITY INVOKER, parameterised and still constrained by row-level security.
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
