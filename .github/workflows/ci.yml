@@ -167,6 +167,11 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Configure SHA-256 for the runner checkout
+        shell: bash
+        run: |
+          git config --global init.defaultObjectFormat sha256
+          test "$(git config --global --get init.defaultObjectFormat)" = "sha256"
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
