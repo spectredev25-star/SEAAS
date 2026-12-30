@@ -266,6 +266,49 @@ export async function decideAcademicImport(form: FormData): Promise<void> {
   redirect(IMPORT_PATH + "/" + batchId + "?step=" + (decision === "approved" ? "approved" : "rejected"));
 }
 
+
+export async function saveImportMappingTemplate(form: FormData): Promise<void> {
+  const identity = await activeIdentity();
+  const batchId = field(form, "batch_id", 64);
+  const { supabase, batch } = await getScopedBatch(batchId, identity);
+  if (batch.status !== "validating" || batch.uploaded_by !== identity.user.id) deny();
+  const templateName = field(form, "template_name", 80);
+  const headers = readHeaders(batch.import_options);
+  if (!templateName || !headers.length) redirect(IMPORT_PATH + "/" + batchId + "?error=template");
+
+  const type = batch.import_type as ImportType;
+  const allowedFields = type === "students"
+    ? ["matric_number", "first_name", "middle_name", "last_name", "student_name", "department", "programme", "current_level", "admission_year", "student_status", "gender"]
+    : ["matric_number", "course_code", "status"];
+  const mapping: Record<string, string> = {};
+  for (const key of allowedFields) {
+    const header = field(form, "map_" + key, 255);
+    if (header) mapping[key] = header;
+  }
+  if (Object.values(mapping).some((header) => !headers.includes(header)) ||
+    new Set(Object.values(mapping)).size !== Object.values(mapping).length) {
+    redirect(IMPORT_PATH + "/" + batchId + "?error=template");
+  }
+  const required = type === "students"
+    ? ["matric_number", "programme", "current_level", "admission_year"]
+    : ["matric_number", "course_code"];
+  if (required.some((key) => !mapping[key]) ||
+    (type === "students" && ((!mapping.first_name || !mapping.last_name) && !mapping.student_name))) {
+    redirect(IMPORT_PATH + "/" + batchId + "?error=template");
+  }
+
+  const { error } = await supabase.from("import_mapping_templates").insert({
+    institution_id: batch.institution_id,
+    department_id: batch.department_id,
+    import_type: type,
+    template_name: templateName,
+    column_mapping: mapping,
+    created_by: identity.user.id,
+  });
+  if (error) redirect(IMPORT_PATH + "/" + batchId + "?error=template");
+  redirect(IMPORT_PATH + "/" + batchId + "?step=map&saved=template");
+}
+
 export async function failAcademicImport(form: FormData): Promise<void> {
   const identity = await activeIdentity();
   const batchId = field(form, "batch_id", 64);
