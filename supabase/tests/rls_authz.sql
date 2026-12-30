@@ -24,13 +24,13 @@ insert into auth.users (
   ('10000000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'rls-platform-admin@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Platform Admin"}', now(), now()),
   ('10000000-0000-4000-8000-000000000006', 'authenticated', 'authenticated', 'rls-long-name@example.test', '', now(), '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', repeat('X', 200)), now(), now());
 
-do $
+do $$
 begin
   if (select char_length(full_name) from public.profiles where id = '10000000-0000-4000-8000-000000000006') <> 160 then
     raise exception 'Auth profile trigger did not bound untrusted display metadata';
   end if;
 end;
-$;
+$$;
 
 update public.profiles set account_status = 'active'
 where id in (
