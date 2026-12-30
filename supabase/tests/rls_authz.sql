@@ -906,6 +906,27 @@ $build04$;
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 select public.decide_import_batch('90000000-0000-4000-8000-000000000001', 'approved', 'Validated test batch');
 select public.commit_import_batch('90000000-0000-4000-8000-000000000001');
+do $build04$
+begin
+  if (select pg_catalog.count(*) from public.get_import_audit_history(
+    '90000000-0000-4000-8000-000000000001', 50, 0
+  )) < 3 then
+    raise exception 'Import audit history did not retain the expected batch and approval events';
+  end if;
+end;
+$build04$;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+do $build04$
+begin
+  begin
+    perform * from public.get_import_audit_history('90000000-0000-4000-8000-000000000001', 50, 0);
+    raise exception 'A user outside the batch department read import audit history';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$build04$;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 
 do $build04$
 begin
