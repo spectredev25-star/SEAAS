@@ -76,7 +76,7 @@ There is deliberately no public sign-up route and no public privileged invitatio
 2. Set the production Site URL to the application origin. Allow only required redirect URLs, including `https://YOUR-APP-HOST/auth/callback` and `https://YOUR-APP-HOST/auth/confirm`; add localhost URLs only in non-production environments.
 3. Configure the Auth email templates for server-side token-hash verification. For the **Invite user** template, link to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`. For **Confirm signup**, use `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`. For **Reset password**, use `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery`; the application supplies the allow-listed `/auth/confirm?next=%2Freset-password` redirect.
 4. An authorised operator invites the person from Supabase Dashboard → Authentication → Users → Invite user. Do not send invitations from an unprotected API.
-5. The user follows the invitation link. The `/auth/confirm` handler verifies the one-time token and creates a server-side session.
+5. The user follows the invitation link. The `/auth/confirm` handler verifies the one-time token and creates a server-side session, then `/accept-invite` lets them set their initial password. The account remains pending until the trusted operator activates the profile and membership.
 6. A trusted database operator reviews the verified Auth user and the institution/department scope. Using the SQL Editor as a privileged operator, the operator:
    - creates or activates the institution and department records;
    - sets the user's profile `account_status` to `active'`;
