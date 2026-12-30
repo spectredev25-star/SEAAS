@@ -7,7 +7,7 @@ function safeInternalPath(value: string | null): string {
   try {
     const resolved = new URL(value, "https://seaas.invalid");
     if (resolved.origin !== "https://seaas.invalid" || resolved.pathname === "/auth/callback") return "/auth/verified";
-    return \`\${resolved.pathname}\${resolved.search}\${resolved.hash}\`;
+    return \`${resolved.pathname}${resolved.search}${resolved.hash}\`;
   } catch {
     return "/auth/verified";
   }
