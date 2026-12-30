@@ -63,6 +63,11 @@ export default async function ImportBatchPage({
 
   const step = query.step ?? (batch.status === "validating" ? "map" : "preview");
   const headers = headersFrom(batch.import_options);
+  const { data: auditEvents } = await supabase.rpc("get_import_audit_history", {
+    target_batch_id: batch.id,
+    target_limit: 50,
+    target_offset: 0,
+  });
   const templateResult = manageable && batch.status === "validating"
     ? await supabase.from("import_mapping_templates").select("id,template_name,column_mapping")
         .eq("institution_id", batch.institution_id).eq("department_id", batch.department_id)
@@ -114,7 +119,20 @@ export default async function ImportBatchPage({
       {batch.approved_by ? <p className="mt-2 text-xs text-zinc-500">Decision recorded {batch.approved_at ? new Date(batch.approved_at).toLocaleString() : ""}.</p> : null}
     </AcademicPanel>
 
-    {!manageable ? <AcademicPanel title="Import history access"><p className="text-sm text-zinc-400">Your permission allows viewing batch metadata and approval history, but not the imported student data or source rows.</p></AcademicPanel> : null}
+    {!manageable ? <AcademicPanel title="Import history access"><p className="text-sm text-zinc-400">Your permission allows viewing batch metadata and audit events, but not the imported student data or source rows.</p></AcademicPanel> : null}
+
+    <AcademicPanel title="Audit history" description="Recorded actions, actors and timestamps. Source-row values are intentionally excluded.">
+      {auditEvents?.length ? <ol className="space-y-3">
+        {auditEvents.map((event) => <li key={event.audit_id} className="flex flex-col gap-1 border-b border-white/5 pb-3 last:border-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium text-zinc-200">{event.action} · {event.entity.replaceAll("_", " ")}</p>
+            <time className="text-xs text-zinc-500">{new Date(event.created_at).toLocaleString()}</time>
+          </div>
+          <p className="text-xs text-zinc-400">Actor: {event.actor_name} · Changed: {event.changed_fields.join(", ") || "record event"}</p>
+          {event.status_change ? <p className="text-xs text-orange-300">{event.status_change}</p> : null}
+        </li>)}
+      </ol> : <p className="text-sm text-zinc-500">No audit events are available for this batch.</p>}
+    </AcademicPanel>
 
     {manageable && batch.status === "validating" && step === "map" ? <AcademicPanel title="Map spreadsheet columns" description="Choose which source column supplies each field. Ambiguous full names are not split automatically.">
       {templates.length ? <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
