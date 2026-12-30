@@ -62,10 +62,10 @@ export default async function CoursesPage({ searchParams }: { searchParams: Prom
       <div className="mt-4 flex items-center justify-between text-sm">
         <Link aria-disabled={page <= 1} className={page <= 1 ? "pointer-events-none text-zinc-700" : "text-orange-400"} href={"?q=" + encodeURIComponent(q) + "&field=" + field + "&department=" + (params.department ?? "") + "&page=" + Math.max(1, page - 1)}>Previous</Link>
         <span className="text-xs text-zinc-600">{page} / {Math.max(1, Math.ceil(totalCount / pageSize))}</span>
-        <Link aria-disabled={page >= Math.ceil(filtered.length / pageSize)} className={page >= Math.ceil(filtered.length / pageSize) ? "pointer-events-none text-zinc-700" : "text-orange-400"} href={"?q=" + encodeURIComponent(q) + "&field=" + field + "&department=" + (params.department ?? "") + "&page=" + (page + 1)}>Next</Link>
+        <Link aria-disabled={page >= Math.ceil(totalCount / pageSize)} className={page >= Math.ceil(totalCount / pageSize) ? "pointer-events-none text-zinc-700" : "text-orange-400"} href={"?q=" + encodeURIComponent(q) + "&field=" + field + "&department=" + (params.department ?? "") + "&page=" + (page + 1)}>Next</Link>
       </div>
     </AcademicPanel>
-    {pageRows.filter((c) => manageable.some((d) => d.id === c.department_id)).map((c) => <AcademicPanel key={c.id} title={"Edit " + c.course_code}>
+    {courses.filter((c) => manageable.some((d) => d.id === c.department_id)).map((c) => <AcademicPanel key={c.id} title={"Edit " + c.course_code}>
       <form action={updateCourse} className="grid gap-4 sm:grid-cols-2">
         <input type="hidden" name="id" value={c.id} />
         <AcademicField label="Course code"><AcademicInput name="course_code" defaultValue={c.course_code} required maxLength={24} /></AcademicField>
