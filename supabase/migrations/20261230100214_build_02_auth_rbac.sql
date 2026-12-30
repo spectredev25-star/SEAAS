@@ -130,7 +130,10 @@ begin
   insert into public.profiles (id, full_name, email)
   values (
     new.id,
-    coalesce(nullif(pg_catalog.btrim(new.raw_user_meta_data ->> 'full_name'), ''), ''),
+    coalesce(
+      pg_catalog.left(nullif(pg_catalog.btrim(new.raw_user_meta_data ->> 'full_name'), ''), 160),
+      ''
+    ),
     coalesce(new.email, '')
   )
   on conflict (id) do nothing;
