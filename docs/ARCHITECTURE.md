@@ -41,7 +41,7 @@ The `user_memberships` foreign key ties each department to its institution. A tr
 ## Academic domain
 
 - Institutions and departments remain the Build 02 tables; no duplicate organisational hierarchy is introduced.
-- Academic sessions and semesters are institution-scoped. A partial unique index allows one current session per institution; semester dates are constrained to the parent session.
+- Academic sessions and semesters are institution-scoped. A partial unique index allows one current session per institution; semester dates are constrained to the parent session. Only institution administrators can create or modify shared calendar records; department administrators retain scoped read access.
 - Courses and students are department-scoped with composite (department_id, institution_id) foreign keys. Matriculation numbers and course codes are case-insensitively unique in their institutional/departmental scopes.
 - Student rows are institutional records and are not Supabase Auth identities.
 - Lecturer assignments reference existing Auth users, active lecturer/coordinator memberships, courses and academic sessions. Assignment scope is immutable; revocation preserves history. Lecturer RLS reads revalidate active verified membership on every request, so a stale assignment cannot preserve direct Data API access after membership suspension.
