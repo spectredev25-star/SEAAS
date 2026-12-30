@@ -29,7 +29,7 @@
 
 ## Database security and tests
 
-All seven application tables in `public` have RLS enabled. Authenticated table grants are read-only except profile updates to `full_name` and `avatar_url`. No anonymous table grants are issued. RLS policies use `TO authenticated` and explicit ownership or scope predicates.
+All public application tables (including the five Build 03 academic tables) have RLS enabled. Authenticated table grants are read-only except profile updates to `full_name` and `avatar_url`. No anonymous table grants are issued. RLS policies use `TO authenticated` and explicit ownership or scope predicates.
 
 The `private` schema must not be added to PostgREST's exposed schemas. Its SECURITY DEFINER functions run with an empty search path and fully qualified object names. Do not move them into `public` or grant execution to `anon`.
 
