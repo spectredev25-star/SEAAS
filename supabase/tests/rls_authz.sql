@@ -617,6 +617,37 @@ end;
 $academic$;
 reset role;
 
+-- A still-active assignment must not outlive a suspended lecturer membership for RLS reads.
+update public.user_memberships
+set membership_status = 'suspended'
+where user_id = '10000000-0000-4000-8000-000000000002'
+  and institution_id = '20000000-0000-4000-8000-000000000001'
+  and department_id = '30000000-0000-4000-8000-000000000001';
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+set local role authenticated;
+do $academic$
+begin
+  if (select count(*) from public.courses) <> 0 then
+    raise exception 'Suspended lecturer retained direct course access through a stale assignment';
+  end if;
+  if (select count(*) from public.academic_sessions) <> 0 then
+    raise exception 'Suspended lecturer retained direct session access through a stale assignment';
+  end if;
+  if (select count(*) from public.semesters) <> 0 then
+    raise exception 'Suspended lecturer retained direct semester access through a stale assignment';
+  end if;
+  if (select count(*) from public.lecturer_assignments) <> 0 then
+    raise exception 'Suspended lecturer retained direct assignment visibility';
+  end if;
+end;
+$academic$;
+reset role;
+update public.user_memberships
+set membership_status = 'active'
+where user_id = '10000000-0000-4000-8000-000000000002'
+  and institution_id = '20000000-0000-4000-8000-000000000001'
+  and department_id = '30000000-0000-4000-8000-000000000001';
+
 -- Institution administrator can list lecturers within its institution only.
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
 set local role authenticated;
