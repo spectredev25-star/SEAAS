@@ -47,7 +47,10 @@ export function canAccessPermission(
   permission: PermissionCode,
   scope: PermissionScope = {},
 ): boolean {
-  // Department identifiers must always be paired with their institution scope.
+  // Resource-specific permission families cannot be granted from department membership alone.
+  // They remain unavailable until course/examination assignments exist.
+  if (["course.", "examination.", "assessment.", "student."].some((prefix) => permission.startsWith(prefix))) return false;
+  if (permission.startsWith("department.") && !scope.departmentId) return false;
   if (scope.departmentId && !scope.institutionId) return false;
 
   return memberships.some((membership) => {
@@ -61,6 +64,7 @@ export function canAccessPermission(
     if (scope.departmentId) {
       const sameDepartment = membership.departmentId === scope.departmentId;
       const institutionWideAdmin = membership.roleCode === "institution_admin" &&
+        permission.startsWith("institution.") &&
         membership.departmentId === null && membership.institutionId === scope.institutionId;
       if (!sameDepartment && !institutionWideAdmin) return false;
     }
