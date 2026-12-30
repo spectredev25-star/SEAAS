@@ -37,7 +37,7 @@ The `private` schema must not be added to PostgREST's exposed schemas. Its SECUR
 
 ## Security issue found during project inspection
 
-Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFINER event-trigger function named `ensure_rls`. The function is owned by `postgres`, has a fixed `pg_catalog, pg_temp` search path, and automatically enables RLS on newly created public tables. Supabase's Security Advisor flags its default EXECUTE ACL for anon/authenticated. It is an event-trigger handler (not an application RPC) and was not modified because it is platform-provisioned and changing its privileges could interfere with automatic RLS enforcement. Recheck this advisory after migration deployment; do not treat it as an app authorization helper.
+Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFINER event-trigger function named `ensure_rls`. It is owned by `postgres`, uses the fixed `pg_catalog, pg_temp` search path, and automatically enables RLS on newly created public tables. The Security Advisor initially flagged its default EXECUTE ACL. Build 02 revoked EXECUTE from `PUBLIC`, `anon` and `authenticated`. A transaction-scoped probe confirmed the event trigger still automatically enabled RLS after the revoke. The Security Advisor no longer reports the two SECURITY DEFINER execution warnings. Do not re-grant client EXECUTE or expose this event-trigger function as an application RPC.
 
 ## Required before production
 
