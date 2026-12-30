@@ -10,9 +10,8 @@ security definer
 set search_path = ''
 as $$
   select
-    target_department_id is null
-    or target_institution_id is not null
-  and exists (
+    (target_department_id is null or target_institution_id is not null)
+    and exists (
     select 1
     from public.user_memberships um
     join public.roles r on r.id = um.role_id
