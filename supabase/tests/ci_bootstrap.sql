@@ -58,6 +58,7 @@ create table storage.objects (
   bucket_id text not null,
   name text not null,
   owner_id text,
+  metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   unique (bucket_id, name)
 );
