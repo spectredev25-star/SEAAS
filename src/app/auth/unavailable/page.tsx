@@ -12,7 +12,7 @@ export default function AuthUnavailablePage() {
       description="SEAAS could not verify your account and membership at this time. No protected content has been released. Please try again shortly."
       footer={<Link href="/login" className="font-medium text-orange-400 hover:text-orange-300">Return to sign in</Link>}
     >
-      <p className="text-sm text-zinc-500">If the problem continues, contact your institution's SEAAS administrator.</p>
+      <p className="text-sm text-zinc-500">If the problem continues, contact your institution’s SEAAS administrator.</p>
     </AuthPanel>
   );
 }
