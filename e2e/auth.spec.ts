@@ -16,13 +16,13 @@ test("unauthenticated users cannot access the protected account page", async ({ 
 
 test("academic workspace is protected from unauthenticated users", async ({ page }) => {
   await page.goto("/app/academic/students");
-  await expect(page).toHaveURL(/\\/login$/);
+  await expect(page).toHaveURL(/login$/);
   await expect(page.getByRole("heading", { name: "Sign in to SEAAS" })).toBeVisible();
 });
 
 test("student detail routes are protected from unauthenticated users", async ({ page }) => {
   await page.goto("/app/academic/students/70000000-0000-4000-8000-000000000001");
-  await expect(page).toHaveURL(/\\/login$/);
+  await expect(page).toHaveURL(/login$/);
 });
 
 test("password recovery request page is available", async ({ page }) => {
