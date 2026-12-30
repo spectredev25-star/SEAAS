@@ -179,6 +179,8 @@ with check (
   uploaded_by = (select auth.uid())
   and status = 'uploaded'
   and approved_by is null and approved_at is null
+  and total_rows = 0 and valid_rows = 0 and invalid_rows = 0 and duplicate_rows = 0
+  and created_rows = 0 and updated_rows = 0 and skipped_rows = 0 and rejected_rows = 0
   and (
     (import_type = 'students' and (
       (select private.has_permission('institution.student_import.manage', institution_id))
@@ -199,10 +201,14 @@ using (exists (
 ));
 create policy import_batch_rows_insert_scoped
 on public.import_batch_rows for insert to authenticated
-with check (exists (
-  select 1 from public.import_batches b
-  where b.id = batch_id and b.uploaded_by = (select auth.uid())
-));
+with check (
+  row_status = 'pending' and target_record_id is null
+  and validation_errors = '[]'::jsonb
+  and exists (
+    select 1 from public.import_batches b
+    where b.id = batch_id and b.uploaded_by = (select auth.uid()) and b.status = 'validating'
+  )
+);
 
 create policy import_approvals_select_scoped
 on public.import_approvals for select to authenticated
@@ -467,10 +473,15 @@ begin
   if target_status = 'awaiting_approval' then
     if target_total is null or target_valid is null or target_invalid is null or target_duplicates is null
       or target_total < 1 or target_valid < 0 or target_invalid < 0 or target_duplicates < 0
-      or target_valid + target_invalid + target_duplicates > target_total then
-      raise exception 'Invalid import validation totals' using errcode = '22023';
+      or target_valid + target_invalid + target_duplicates <> target_total
+      or exists (select 1 from public.import_batch_rows r where r.batch_id = target_batch_id and r.row_status = 'pending')
+      or target_total <> (select count(*) from public.import_batch_rows r where r.batch_id = target_batch_id)
+      or target_valid <> (select count(*) from public.import_batch_rows r where r.batch_id = target_batch_id and r.row_status = 'valid')
+      or target_invalid <> (select count(*) from public.import_batch_rows r where r.batch_id = target_batch_id and r.row_status = 'invalid')
+      or target_duplicates <> (select count(*) from public.import_batch_rows r where r.batch_id = target_batch_id and r.row_status = 'duplicate') then
+      raise exception 'Import validation rows and totals do not match' using errcode = '22023';
     end if;
-    update public.import_batches set status = target_status, total_rows = target_total,
+    update public.import_batches set status = target_status,
       valid_rows = target_valid, invalid_rows = target_invalid, duplicate_rows = target_duplicates
     where id = target_batch_id returning * into batch;
   else
