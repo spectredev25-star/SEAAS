@@ -128,7 +128,7 @@ insert into public.lecturer_assignments (
   '10000000-0000-4000-8000-000000000001'
 );
 
-do $
+do $$
 begin
   begin
     insert into public.students (institution_id, department_id, matric_number, first_name, last_name, programme, current_level, admission_year)
@@ -161,7 +161,7 @@ begin
   exception when check_violation then null;
   end;
 end;
-$;
+$$;
 
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 set local role authenticated;
