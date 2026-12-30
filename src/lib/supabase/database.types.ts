@@ -688,7 +688,7 @@ export type Database = {
         }
       }
       decide_import_batch: {
-        Args: { target_batch_id: string; target_decision: string; target_reason?: string }
+        Args: { target_batch_id: string; target_decision: string; target_reason?: string | null }
         Returns: {
           id: string; institution_id: string; department_id: string; import_type: string;
           source_filename: string; source_sha256: string; status: string; uploaded_by: string;
