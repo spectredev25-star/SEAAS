@@ -42,3 +42,37 @@ $$;
 create event trigger seaas_ci_rls_auto_enable
   on ddl_command_end
   execute function public.rls_auto_enable();
+
+
+-- Minimal private Supabase Storage compatibility layer for policy integration tests.
+create schema storage;
+create table storage.buckets (
+  id text primary key,
+  name text not null,
+  public boolean not null default false,
+  file_size_limit bigint,
+  allowed_mime_types text[]
+);
+create table storage.objects (
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text not null,
+  name text not null,
+  owner_id text,
+  created_at timestamptz not null default now(),
+  unique (bucket_id, name)
+);
+alter table storage.objects enable row level security;
+create function storage.foldername(object_name text)
+returns text[]
+language sql immutable set search_path = ''
+as $$
+  select case
+    when pg_catalog.strpos(object_name, '/') = 0 then array[]::text[]
+    else pg_catalog.string_to_array(
+      pg_catalog.regexp_replace(object_name, '/[^/]+$', ''),
+      '/'
+    )
+  end;
+$$;
+grant usage on schema storage to authenticated;
+grant select, insert on storage.objects to authenticated;
