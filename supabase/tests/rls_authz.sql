@@ -977,8 +977,9 @@ begin
   exception when check_violation then
     null;
   end;
-  if has_table_privilege(current_user, 'public.import_batch_rows', 'UPDATE') then
-    raise exception 'Authenticated users can directly modify validated import rows';
+  if has_table_privilege(current_user, 'public.import_batch_rows', 'UPDATE')
+    or has_table_privilege(current_user, 'public.import_batch_rows', 'INSERT') then
+    raise exception 'Authenticated users can directly modify or stage import rows outside guarded RPCs';
   end if;
 end;
 $build04$;
