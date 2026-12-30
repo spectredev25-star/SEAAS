@@ -75,6 +75,6 @@ as $$
     )
   end;
 $$;
-grant usage on schema storage to authenticated;
+grant usage on schema storage to anon, authenticated;
 grant select on storage.objects to anon;
 grant select, insert on storage.objects to authenticated;
