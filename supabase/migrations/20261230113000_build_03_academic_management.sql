@@ -286,7 +286,7 @@ for each row execute function private.validate_lecturer_assignment();
 -- Institution and department edits are audited; department institutional ownership is immutable.
 create or replace function private.prevent_academic_scope_transfer()
 returns trigger language plpgsql set search_path = ''
-as $
+as $$
 declare before_data jsonb := to_jsonb(old); after_data jsonb := to_jsonb(new); strict_key text;
 begin
   if after_data ->> 'id' is distinct from before_data ->> 'id' then
@@ -299,7 +299,7 @@ begin
   end loop;
   return new;
 end;
-$;
+$$;
 
 revoke all on function private.prevent_academic_scope_transfer() from public, anon, authenticated;
 create trigger academic_sessions_scope_immutable before update on public.academic_sessions for each row execute function private.prevent_academic_scope_transfer();
