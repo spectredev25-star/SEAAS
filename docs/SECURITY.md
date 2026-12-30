@@ -1,4 +1,4 @@
-# SEAAS — Security baseline (Build 02)
+# SEAAS — Security baseline (Build 03)
 
 ## Implemented safeguards
 
@@ -11,8 +11,8 @@
 - No credentials or tokens are logged.
 - No service-role or secret key is referenced or exposed.
 - Role, permission and membership changes have no authenticated write grants.
-- Profiles are readable by their owner; users can update only display name and avatar URL.
-- All seven public application tables have RLS enabled.
+- Profiles are readable by their owner; users can update only display name and avatar URL. The lecturer-directory RPC exposes only verified active lecturer/coordinator identity fields to administrators with matching assignment permissions.
+- All public application tables have RLS enabled, including all five Build 03 academic tables.
 - SECURITY DEFINER helpers use an empty search path, qualified references, restricted execution and a non-exposed schema.
 - Membership foreign keys and a trigger enforce institution/department consistency and role scope.
 - SQL uses static statements and parameterised Supabase query builder calls; no untrusted SQL concatenation or dynamic SQL is present.
@@ -33,11 +33,20 @@ All seven application tables in `public` have RLS enabled. Authenticated table g
 
 The `private` schema must not be added to PostgREST's exposed schemas. Its SECURITY DEFINER functions run with an empty search path and fully qualified object names. Do not move them into `public` or grant execution to `anon`.
 
-`supabase/tests/rls_authz.sql` exercises separate transaction-scoped test identities for department administrators, lecturers, institution administrators and platform administrators. It checks profile and membership isolation, cross-department and cross-institution denial, role-scope constraints, duplicate membership prevention, write-grant denial, and the requirement to pair department IDs with institution IDs. The script ends with `ROLLBACK`; it was executed against the empty SEAAS project and the fixture counts were verified to be zero afterward. The SQL test is currently a manual database test, not part of GitHub Actions.
+supabase/tests/rls_authz.sql exercises separate transaction-scoped identities for department administrators, lecturers, institution administrators and platform administrators. It checks cross-tenant academic reads/writes, composite foreign keys, date constraints, duplicate course/matriculation identifiers, lecturer assignment eligibility, restricted lecturer directory RPC, student photo Storage policies, audit actor/field capture, assignment revocation and platform-admin academic denial. The script ends with ROLLBACK and is run both against the connected project and by the PostgreSQL 17 GitHub Actions service.
 
 ## Security issue found during project inspection
 
 Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFINER event-trigger function named `ensure_rls`. It is owned by `postgres`, uses the fixed `pg_catalog, pg_temp` search path, and automatically enables RLS on newly created public tables. The Security Advisor initially flagged its default EXECUTE ACL. Build 02 revoked EXECUTE from `PUBLIC`, `anon` and `authenticated`. A transaction-scoped probe confirmed the event trigger still automatically enabled RLS after the revoke. The Security Advisor no longer reports the two SECURITY DEFINER execution warnings. Do not re-grant client EXECUTE or expose this event-trigger function as an application RPC.
+
+## Build 03 data protection
+
+- Student photos are stored in a private student-photos bucket, limited to JPEG/PNG/WebP and 5 MB. Storage object policies independently enforce the student institution/department scope; table RLS does not grant file access by itself.
+- The upload action checks image magic bytes and file size on the server, uses a random object name and disables overwrite. The UI never uses a public URL; signed URLs expire after 60 seconds.
+- Student create/update actions whitelist editable fields and derive update scope from the existing database row. Institution and department IDs are not editable through ordinary student/course/department forms.
+- Course and matriculation identifiers use case-insensitive unique indexes. Composite foreign keys prevent a course or student from being attached to a department in another institution.
+- Lecturer assignment records are immutable in scope and may transition only from active to revoked. The database trigger validates assignee membership, active profile, confirmed email, course/session scope and the acting administrator's permission.
+- The academic audit log is in the non-exposed private schema, has RLS enabled with a deny-all client policy, and has no client table grants. It stores changed field names and status transitions rather than student PII values.
 
 ## Required before production
 
@@ -47,10 +56,10 @@ Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFIN
 - Add secret scanning and dependency update automation.
 - Review and pin third-party GitHub Actions to immutable SHAs.
 - Add a Content Security Policy after confirming all required origins.
-- Run the RLS SQL integration test against a dedicated isolated test database in the release pipeline before real academic data is stored.
+- Configure and test private Storage retention, backup and restore for student photographs. Run the PostgreSQL 17 RLS integration suite in CI before release.
 - Add route/action authorization tests for every new resource and operation.
 - Define audit logging, retention, backup, recovery and incident response before real examination data is loaded.
 
 ## Current limitations
 
-No admin invitation UI or Admin API client is provided. Account invitations and membership provisioning use a documented trusted-operator procedure. Course-specific assignments are deferred until course tables exist. There are no academic records or student-facing features in this build.
+No CSV/Excel imports, course registrations, examinations, attendance, grading, OCR, hardware integration or student portal are implemented. Account invitation and membership provisioning remain trusted-operator workflows. Real student records and photos have not been seeded.
