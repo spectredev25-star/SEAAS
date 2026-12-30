@@ -30,10 +30,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.ref }}
 
-      - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: 2.80.5
+      - name: Install pinned Supabase CLI
+        run: |
+          npm install --global supabase@2.80.5
+          supabase --version
 
       - name: Verify Docker is available
         run: docker info
@@ -57,4 +57,7 @@ jobs:
 
       - name: Stop local Supabase stack
         if: always()
-        run: supabase stop --no-backup
+        run: |
+          if command -v supabase >/dev/null 2>&1; then
+            supabase stop --no-backup
+          fi
