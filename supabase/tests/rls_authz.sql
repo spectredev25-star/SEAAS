@@ -1058,6 +1058,118 @@ begin
 end;
 $build04$;
 
+
+-- Duplicate source checksum is rejected within the same institution, department and import type.
+do $build04$
+begin
+  begin
+    insert into public.import_batches (
+      institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by
+    ) values (
+      '20000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000001',
+      'students', 'duplicate-students.csv', repeat('a', 64),
+      '10000000-0000-4000-8000-000000000001'
+    );
+    raise exception 'A duplicate import checksum was accepted';
+  exception when unique_violation then
+    null;
+  end;
+end;
+$build04$;
+
+-- Force the second student insert to fail. The first insert and the batch's
+-- processing transition must roll back together; the approved batch is retryable.
+insert into public.import_batches (
+  id, institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by, import_options
+) values (
+  '90000000-0000-4000-8000-000000000003',
+  '20000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000001',
+  'students', 'rollback-students.csv', repeat('d', 64),
+  '10000000-0000-4000-8000-000000000001',
+  '{"expected_rows":2}'::jsonb
+);
+select public.transition_import_batch('90000000-0000-4000-8000-000000000003', 'validating');
+select public.stage_import_batch_rows(
+  '90000000-0000-4000-8000-000000000003',
+  '[
+    {"row_number":1,"raw_data":{"Matric No":"SEAAS/27/005"}},
+    {"row_number":2,"raw_data":{"Matric No":"SEAAS/27/006"}}
+  ]'::jsonb
+);
+select public.validate_import_batch_rows(
+  '90000000-0000-4000-8000-000000000003',
+  (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'row_id', id,
+    'mapped_data', pg_catalog.jsonb_build_object(
+      'matric_number', raw_data->>'Matric No',
+      'first_name', 'Rollback',
+      'last_name', 'Test',
+      'programme', 'Computer Science',
+      'current_level', '100',
+      'admission_year', '2027',
+      'student_status', 'active'
+    )
+  ) order by row_number)
+  from public.import_batch_rows where batch_id = '90000000-0000-4000-8000-000000000003')
+);
+select public.transition_import_batch(
+  '90000000-0000-4000-8000-000000000003', 'awaiting_approval', 2, 2, 0, 0
+);
+select public.decide_import_batch(
+  '90000000-0000-4000-8000-000000000003', 'approved', 'Atomic rollback regression test'
+);
+
+reset role;
+create function pg_temp.force_build04_student_insert_failure()
+returns trigger
+language plpgsql
+as $force$
+begin
+  if new.matric_number = 'SEAAS/27/006' then
+    raise exception 'intentional Build 04 rollback test failure';
+  end if;
+  return new;
+end;
+$force$;
+create trigger build04_force_student_insert_failure
+before insert on public.students
+for each row execute function pg_temp.force_build04_student_insert_failure();
+
+set local role authenticated;
+do $build04$
+declare
+  failed boolean := false;
+begin
+  begin
+    perform public.commit_import_batch('90000000-0000-4000-8000-000000000003');
+  exception when others then
+    failed := true;
+  end;
+  if not failed then
+    raise exception 'The forced commit failure did not occur';
+  end if;
+  if exists (
+    select 1 from public.students
+    where institution_id = '20000000-0000-4000-8000-000000000001'
+      and matric_number in ('SEAAS/27/005', 'SEAAS/27/006')
+  ) then
+    raise exception 'A partial student import survived the forced commit failure';
+  end if;
+  if not exists (
+    select 1 from public.import_batches
+    where id = '90000000-0000-4000-8000-000000000003' and status = 'approved'
+  ) then
+    raise exception 'Failed atomic commit did not leave the batch approved for retry';
+  end if;
+end;
+$build04$;
+reset role;
+drop trigger build04_force_student_insert_failure on public.students;
+
+set local role authenticated;
+
 reset role;
 
 rollback;
