@@ -1,0 +1,169 @@
+-- Build 02 RLS integration test.
+-- Run only against an isolated test database. All fixture users and institutions
+-- are created inside this transaction and removed by the final ROLLBACK.
+
+begin;
+
+insert into public.institutions (id, name, slug, status) values
+  ('20000000-0000-4000-8000-000000000001', 'RLS Test Institution A', 'rls-test-institution-a', 'active'),
+  ('20000000-0000-4000-8000-000000000002', 'RLS Test Institution B', 'rls-test-institution-b', 'active');
+
+insert into public.departments (id, institution_id, name, slug, status) values
+  ('30000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'RLS Test Department A1', 'rls-test-dept-a1', 'active'),
+  ('30000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', 'RLS Test Department A2', 'rls-test-dept-a2', 'active'),
+  ('30000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000002', 'RLS Test Department B1', 'rls-test-dept-b1', 'active');
+
+insert into auth.users (
+  id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) values
+  ('10000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'rls-dept-admin-a@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Department Admin A"}', now(), now()),
+  ('10000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'rls-lecturer-a@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Lecturer A"}', now(), now()),
+  ('10000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'rls-dept-admin-a2@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Department Admin A2"}', now(), now()),
+  ('10000000-0000-4000-8000-000000000004', 'authenticated', 'authenticated', 'rls-institution-admin@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Institution Admin"}', now(), now()),
+  ('10000000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'rls-platform-admin@example.test', '', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"RLS Test Platform Admin"}', now(), now());
+
+update public.profiles set account_status = 'active'
+where id in (
+  '10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000002',
+  '10000000-0000-4000-8000-000000000003',
+  '10000000-0000-4000-8000-000000000004',
+  '10000000-0000-4000-8000-000000000005'
+);
+
+insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
+select '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', id, 'active'
+from public.roles where code = 'department_admin';
+insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
+select '10000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', id, 'active'
+from public.roles where code = 'lecturer';
+insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
+select '10000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002', id, 'active'
+from public.roles where code = 'department_admin';
+insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
+select '10000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', null, id, 'active'
+from public.roles where code = 'institution_admin';
+insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
+select '10000000-0000-4000-8000-000000000005', null, null, id, 'active'
+from public.roles where code = 'platform_admin';
+
+do $$
+begin
+  begin
+    insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
+    select '10000000-0000-4000-8000-000000000005', '20000000-0000-4000-8000-000000000001', null, id, 'active'
+    from public.roles where code = 'platform_admin';
+    raise exception 'Expected platform role scope constraint to reject institution scope';
+  exception when check_violation then
+    null;
+  end;
+
+  begin
+    insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
+    select '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', id, 'active'
+    from public.roles where code = 'department_admin';
+    raise exception 'Expected duplicate active membership to be rejected';
+  exception when unique_violation then
+    null;
+  end;
+
+  begin
+    insert into public.user_memberships (user_id, institution_id, department_id, role_id, membership_status)
+    select '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000001', id, 'active'
+    from public.roles where code = 'department_admin';
+    raise exception 'Expected cross-institution department relationship to be rejected';
+  exception when foreign_key_violation then
+    null;
+  end;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+
+do $$
+begin
+  if (select count(*) from public.profiles) <> 1 then
+    raise exception 'Department admin can see another profile';
+  end if;
+  if (select count(*) from public.user_memberships) <> 1 then
+    raise exception 'Department admin can see another membership';
+  end if;
+  if (select count(*) from public.departments) <> 1 then
+    raise exception 'Department admin can see another department';
+  end if;
+  if not private.has_permission('department.memberships.manage', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then
+    raise exception 'Department admin lost its own department permission';
+  end if;
+  if private.has_permission('department.memberships.manage', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002') then
+    raise exception 'Department admin can access another department';
+  end if;
+  if has_table_privilege(current_user, 'public.user_memberships', 'INSERT')
+     or has_table_privilege(current_user, 'public.user_memberships', 'UPDATE')
+     or has_table_privilege(current_user, 'public.user_memberships', 'DELETE') then
+    raise exception 'Authenticated users have membership write privileges';
+  end if;
+  if has_column_privilege(current_user, 'public.profiles', 'account_status', 'UPDATE') then
+    raise exception 'Authenticated users can update their own account status';
+  end if;
+  if not has_column_privilege(current_user, 'public.profiles', 'full_name', 'UPDATE') then
+    raise exception 'Profile display-name update grant is missing';
+  end if;
+  update public.profiles set full_name = 'RLS Test Name Update'
+  where id = auth.uid();
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+do $$
+begin
+  if private.has_permission('department.memberships.manage', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then
+    raise exception 'Lecturer received departmental administration';
+  end if;
+  if not private.has_permission('examination.identity.verify', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then
+    raise exception 'Lecturer lost assigned examination identity permission';
+  end if;
+  if (select count(*) from public.departments) <> 0 then
+    raise exception 'Lecturer can read departmental configuration';
+  end if;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+do $$
+begin
+  if (select count(*) from public.departments) <> 1 then
+    raise exception 'Second department admin has incorrect department visibility';
+  end if;
+  if private.has_permission('department.reports.read', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then
+    raise exception 'Second department admin can read the first department reports';
+  end if;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
+do $$
+begin
+  if (select count(*) from public.departments) <> 2 then
+    raise exception 'Institution admin cannot see all departments in its institution';
+  end if;
+  if private.has_permission('institution.departments.manage', '20000000-0000-4000-8000-000000000002') then
+    raise exception 'Institution admin can manage another institution';
+  end if;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000005', true);
+do $$
+begin
+  if (select count(*) from public.institutions) <> 2 then
+    raise exception 'Platform directory read permission is not working';
+  end if;
+  if private.has_permission('department.reports.read', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then
+    raise exception 'Platform administrator received implicit academic permissions';
+  end if;
+end;
+$$;
+
+rollback;
