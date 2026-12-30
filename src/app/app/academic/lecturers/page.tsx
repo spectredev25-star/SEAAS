@@ -2,6 +2,7 @@ import { assignLecturer, revokeLecturerAssignment } from "@/lib/academic/actions
 import { requireAppIdentity } from "@/lib/auth/server";
 import { canAccessPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { ConfirmSubmit } from "@/components/academic/confirm-submit";
 import { AcademicHeading, AcademicNotice, AcademicPanel, AcademicField, AcademicSelect, AcademicInput, AcademicSubmit, AcademicRows } from "@/components/academic/academic-ui";
 
 export default async function LecturerAssignmentsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
@@ -65,7 +66,7 @@ export default async function LecturerAssignmentsPage({ searchParams }: { search
       <p className="mb-3 text-sm text-zinc-500">Assignee ID: {a.lecturer_user_id}</p>
       <form action={revokeLecturerAssignment}>
         <input type="hidden" name="id" value={a.id} />
-        <AcademicSubmit>Revoke assignment</AcademicSubmit>
+        <ConfirmSubmit message="Revoke this lecturer assignment? The record will remain in assignment history.">Revoke assignment</ConfirmSubmit>
       </form>
     </AcademicPanel>)}
   </>;
