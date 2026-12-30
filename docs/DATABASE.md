@@ -74,6 +74,25 @@ private.academic_audit_log is an append-only trigger target. It records actor, a
 
 All fourteen Build 03 migrations are applied to the connected SEAAS Supabase project. The student-photo-upload Edge Function is deployed and ACTIVE with JWT verification enabled. No student, course, semester, session or assignment sample rows were retained.
 
+## Build 04 registration and import foundation (in progress)
+
+The additive migration `20261230130000_build_04_registration_management.sql` extends the existing Build 03 schema; it does not recreate students, courses, sessions, semesters, departments or institutions.
+
+New tables:
+
+- `course_registrations`: department/institution-scoped registrations with composite foreign keys to the existing student, course, academic session and semester records. The student/course/session/semester tuple is unique. Registration scope and identity fields are immutable after insert; manual creation and status changes require a reason.
+- `import_batches`: checksum-protected batch metadata, workflow state, scope, uploader, approval metadata and processing totals. Repeated identical files are rejected within the same institution/department/import type.
+- `import_batch_rows`: bounded staging rows with raw/mapped JSON, server-derived validation errors and row state. A batch is limited to 25,000 rows and each staged JSON payload to 32 KiB.
+- `import_approvals`: approval/rejection decisions; inserts are performed through a permission-checked RPC.
+- `import_mapping_templates`: reusable mapping templates scoped to institution and department.
+- `private.import_audit_log`: append-only metadata audit for batch lifecycle, approvals and registration changes. It excludes imported student field values and source-file contents.
+
+New permission codes are seeded without replacing existing role mappings. Institution administrators receive institution-level import permissions; department administrators receive only their assigned department import, registration and history permissions.
+
+The migration defines RLS policies, composite tenant foreign keys, a private import-file bucket, guarded lifecycle/approval/validation/commit RPCs and database-level uniqueness checks. Import validation resolves matriculation numbers and course codes against the selected department and checks that the semester belongs to the selected session. Approved commit runs in one PostgreSQL transaction; database uniqueness constraints remain authoritative for concurrent imports.
+
+**Implementation status:** the migration and TypeScript schema declarations are committed on `build-04/registration-management`, but the migration has not been applied to the connected Supabase project. CSV parsing and column-alias mapping helpers are present with unit tests. The authenticated upload/preview/approval UI, XLSX parser, file-signature inspection, complete storage upload workflow, update-existing modes, error export and authenticated Playwright workflows are still outstanding. Do not treat Build 04 as complete.
+
 ## Testing
 
 supabase/tests/rls_authz.sql runs transaction-scoped synthetic identities and finishes with ROLLBACK. It covers institutional/departmental isolation, academic constraints, assignment eligibility/revocation, lecturer RPC scope, Storage policy scope and audit capture. CI runs it against PostgreSQL 17 after applying every migration.
