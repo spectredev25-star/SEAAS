@@ -59,6 +59,7 @@ export function parseCsv(sourceText: string): CsvTable {
       throw new Error("CSV contains characters after a closing quote.");
     }
     if (char === '"' && field.length === 0 && !closedQuote) quoted = true;
+    else if (char === '"' && !closedQuote) throw new Error("CSV contains a quote inside an unquoted field.");
     else if (char === delimiter) pushField();
     else if (char === "\r" || char === "\n") {
       if (char === "\r" && source[i + 1] === "\n") i += 1;
