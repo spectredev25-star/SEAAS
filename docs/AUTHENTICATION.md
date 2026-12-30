@@ -5,9 +5,10 @@
 - Supabase Auth is the only identity provider.
 - Email/password sign-in uses a server action and the Supabase SSR server client.
 - Public registration is not implemented. Disable **Allow new users to sign up** in Supabase Authentication settings before deployment.
-- Email confirmation must be enabled. Configure the application origin and callback URL in Supabase Auth URL settings.
-- Recovery requests use `resetPasswordForEmail` and return the same response whether an address exists or not.
-- PKCE callback codes are exchanged server-side at `/auth/callback`. The callback accepts only same-origin relative paths; external redirect targets are rejected.
+- Email confirmation must be enabled. Configure the application origin and callback URLs in Supabase Auth URL settings.
+- Invitation, email-confirmation and recovery links use Supabase token hashes, verified server-side with `auth.verifyOtp()` at `/auth/confirm`. The route accepts only known OTP types and fixed destinations; it never trusts a redirect URL from the email query string.
+- Recovery requests use `resetPasswordForEmail` and return the same response whether an address exists or not. The reset email template must pass its token hash to `/auth/confirm` with `type=recovery`.
+- `/auth/callback` remains available for PKCE code-based redirects and exchanges codes server-side. External redirect targets are rejected.
 - Password updates require a verified recovery session.
 - Sign-out uses local scope to terminate the current browser session.
 - `src/proxy.ts` is the Next.js 16 Proxy entry point. It calls `getClaims()` to verify/refresh cookies and propagates cache-control headers. Protected server operations use `getUser()` to validate the current Auth user and detect revoked sessions.
@@ -72,14 +73,15 @@ The `private` schema contains SECURITY DEFINER helpers used by RLS. It must rema
 There is deliberately no public sign-up route and no public privileged invitation endpoint.
 
 1. In Supabase Dashboard → Authentication → Providers, disable new user sign-ups and enable email confirmations.
-2. Set the production Site URL and allow only the required callback URLs, including `https://YOUR-APP-HOST/auth/callback`. Add the local callback only in non-production environments.
-3. An authorised operator invites the person from Supabase Dashboard → Authentication → Users → Invite user. Do not send invitations from an unprotected API.
-4. The user follows the invitation and confirms their email.
-5. A trusted database operator reviews the verified Auth user and the institution/department scope. Using the SQL Editor as a privileged operator, the operator:
+2. Set the production Site URL to the application origin. Allow only required redirect URLs, including `https://YOUR-APP-HOST/auth/callback` and `https://YOUR-APP-HOST/auth/confirm`; add localhost URLs only in non-production environments.
+3. Configure the Auth email templates for server-side token-hash verification. For the **Invite user** template, link to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`. For **Confirm signup**, use `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`. For **Reset password**, use `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery`; the application supplies the allow-listed `/auth/confirm?next=%2Freset-password` redirect.
+4. An authorised operator invites the person from Supabase Dashboard → Authentication → Users → Invite user. Do not send invitations from an unprotected API.
+5. The user follows the invitation link. The `/auth/confirm` handler verifies the one-time token and creates a server-side session.
+6. A trusted database operator reviews the verified Auth user and the institution/department scope. Using the SQL Editor as a privileged operator, the operator:
    - creates or activates the institution and department records;
    - sets the user's profile `account_status` to `active'`;
    - inserts the appropriate `user_memberships` row with `membership_status = 'active'` and the matching seeded role ID.
-6. Verify that the user can sign in and that their membership is visible. Never accept a role code, user ID, institution ID or department ID from the invited user as proof of authority.
+7. Verify that the user can sign in and that their membership is visible. Never accept a role code, user ID, institution ID or department ID from the invited user as proof of authority.
 
 Role and membership tables have no authenticated write policy or grant. Do not add browser-side provisioning. A future administrative provisioning interface must use a server-only Admin API client or narrowly scoped database procedure, verify the acting administrator's own permission and scope, validate every target, and execute changes transactionally.
 
