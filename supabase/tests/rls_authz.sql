@@ -113,6 +113,14 @@ insert into public.students (id, institution_id, department_id, matric_number, f
   ('70000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002', 'SEAAS/26/002', 'Test', 'Student A2', 'Mathematics', '100', 2026),
   ('70000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000003', 'SEAAS/26/003', 'Test', 'Student B1', 'Biology', '100', 2026);
 
+-- Simulated Storage objects are inserted by the database owner for integrity/RLS tests only.
+insert into storage.objects (bucket_id, name, metadata) values
+  ('student-photos', '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp', '{"mimetype":"image/webp","size":1024}'),
+  ('student-photos', '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000002/70000000-0000-4000-8000-000000000002/avatar.webp', '{"mimetype":"image/webp","size":1024}');
+update public.students
+set photo_path = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp'
+where id = '70000000-0000-4000-8000-000000000001';
+
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 insert into public.lecturer_assignments (
   id, institution_id, department_id, lecturer_user_id, course_id,
@@ -429,26 +437,31 @@ begin
   if has_table_privilege(current_user, 'public.students', 'DELETE') then raise exception 'Student delete grant unexpectedly exists'; end if;
 end;
 $$;
--- Department administrators can upload only to a student in their own department.
-insert into storage.objects (bucket_id, name) values (
-  'student-photos',
-  '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/avatar.webp'
-);
-do $$
+-- Student photo reads are scoped and direct authenticated Storage INSERT is disabled.
+do $academic$
 begin
-  begin
-    insert into storage.objects (bucket_id, name) values (
-      'student-photos',
-      '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000002/70000000-0000-4000-8000-000000000002/avatar.webp'
-    );
-    raise exception 'Expected cross-department student photo upload to be denied';
-  exception when insufficient_privilege then null;
-  end;
   if (select count(*) from storage.objects where bucket_id = 'student-photos') <> 1 then
-    raise exception 'Department admin can enumerate another department photos';
+    raise exception 'Department administrator can enumerate another department photo';
   end if;
+  if has_table_privilege(current_user, 'storage.objects', 'INSERT') then
+    raise exception 'Authenticated clients can bypass the validated photo upload Edge Function';
+  end if;
+  begin
+    update public.students
+    set photo_path = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000002/70000000-0000-4000-8000-000000000002/avatar.webp'
+    where id = '70000000-0000-4000-8000-000000000001';
+    raise exception 'Student photo path was changed to another student's object';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.students
+    set photo_path = '20000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/70000000-0000-4000-8000-000000000001/missing.webp'
+    where id = '70000000-0000-4000-8000-000000000001';
+    raise exception 'Student photo path was changed to a nonexistent object';
+  exception when check_violation then null;
+  end;
 end;
-$$;
+$academic$;
 reset role;
 
 -- Department administrator cannot modify a record in another department.
