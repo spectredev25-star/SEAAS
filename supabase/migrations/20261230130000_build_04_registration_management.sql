@@ -504,6 +504,7 @@ begin
       or target_valid + target_invalid + target_duplicates <> target_total
       or exists (select 1 from public.import_batch_rows r where r.batch_id = target_batch_id and r.row_status = 'pending')
       or target_total <> (select count(*) from public.import_batch_rows r where r.batch_id = target_batch_id)
+      or target_total <> (batch.import_options->>'expected_rows')::integer
       or target_valid <> (select count(*) from public.import_batch_rows r where r.batch_id = target_batch_id and r.row_status = 'valid')
       or target_invalid <> (select count(*) from public.import_batch_rows r where r.batch_id = target_batch_id and r.row_status = 'invalid')
       or target_duplicates <> (select count(*) from public.import_batch_rows r where r.batch_id = target_batch_id and r.row_status = 'duplicate') then
@@ -1053,14 +1054,15 @@ as $stage$
 declare
   batch public.import_batches%rowtype;
   inserted_count integer;
+  expected_rows integer;
 begin
   if (select auth.uid()) is null then
     raise exception 'Authentication required' using errcode = '42501';
   end if;
   if target_rows is null or pg_catalog.jsonb_typeof(target_rows) <> 'array'
     or pg_catalog.jsonb_array_length(target_rows) < 1
-    or pg_catalog.jsonb_array_length(target_rows) > 25000 then
-    raise exception 'Import staging requires between 1 and 25,000 rows' using errcode = '22023';
+    or pg_catalog.jsonb_array_length(target_rows) > 500 then
+    raise exception 'Each staging request must contain between 1 and 500 rows' using errcode = '22023';
   end if;
 
   select * into batch from public.import_batches where id = target_batch_id for share;
@@ -1079,21 +1081,30 @@ begin
   ) then
     raise exception 'Not authorised for this import batch' using errcode = '42501';
   end if;
-  if exists (select 1 from public.import_batch_rows r where r.batch_id = target_batch_id) then
-    raise exception 'Import rows have already been staged for this batch' using errcode = '23514';
+
+  if coalesce(batch.import_options->>'expected_rows', '') !~ '^[0-9]{1,5}' then
+    raise exception 'Expected row count is missing or invalid' using errcode = '22023';
+  end if;
+  expected_rows := (batch.import_options->>'expected_rows')::integer;
+  if expected_rows < 1 or expected_rows > 25000 then
+    raise exception 'Expected row count is outside the allowed limit' using errcode = '22023';
   end if;
   if exists (
     select 1 from pg_catalog.jsonb_array_elements(target_rows) as item(value)
-    where pg_catalog.jsonb_typeof(item.value->'raw_data') <> 'object'
+    where nullif(item.value->>'row_number', '') is null
+      or pg_catalog.jsonb_typeof(item.value->'raw_data') <> 'object'
       or pg_catalog.pg_column_size(item.value->'raw_data') > 32768
+      or (item.value->>'row_number') !~ '^[0-9]{1,5}'
+      or (item.value->>'row_number')::integer < 1
+      or (item.value->>'row_number')::integer > expected_rows
   ) then
-    raise exception 'Every staged row must contain a JSON object no larger than 32 KiB' using errcode = '22023';
+    raise exception 'Every staged row requires a valid row number and JSON object no larger than 32 KiB' using errcode = '22023';
   end if;
 
   insert into public.import_batch_rows(batch_id, row_number, raw_data)
-  select target_batch_id, item.ordinality::integer, item.value->'raw_data'
-  from pg_catalog.jsonb_array_elements(target_rows) with ordinality as item(value, ordinality)
-  order by item.ordinality;
+  select target_batch_id, (item.value->>'row_number')::integer, item.value->'raw_data'
+  from pg_catalog.jsonb_array_elements(target_rows) as item(value)
+  on conflict (batch_id, row_number) do nothing;
 
   get diagnostics inserted_count = row_count;
   return inserted_count;
@@ -1135,18 +1146,13 @@ begin
   end if;
   if target_rows is null or pg_catalog.jsonb_typeof(target_rows) <> 'array'
     or pg_catalog.jsonb_array_length(target_rows) < 1
-    or pg_catalog.jsonb_array_length(target_rows) > 25000 then
-    raise exception 'Validation requires between 1 and 25,000 mapped rows' using errcode = '22023';
+    or pg_catalog.jsonb_array_length(target_rows) > 500 then
+    raise exception 'Each validation request must contain between 1 and 500 rows' using errcode = '22023';
   end if;
 
   select * into batch from public.import_batches where id = target_batch_id for share;
   if not found or batch.status <> 'validating' or batch.uploaded_by <> (select auth.uid()) then
     raise exception 'Import batch is not available for validation' using errcode = '42501';
-  end if;
-  if pg_catalog.jsonb_array_length(target_rows) <> (
-    select pg_catalog.count(*) from public.import_batch_rows r where r.batch_id = target_batch_id
-  ) then
-    raise exception 'Mapped row count does not match staged row count' using errcode = '22023';
   end if;
   if exists (
     select 1 from pg_catalog.jsonb_array_elements(target_rows) as item(value)
