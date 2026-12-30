@@ -1,0 +1,92 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export type AuthActionState = { kind: "idle" | "error" | "success"; message: string };
+const idleState: AuthActionState = { kind: "idle", message: "" };
+
+function readString(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === "string" ? value.trim() : "";
+}
+function validEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
+}
+
+export async function signInAction(
+  _previousState: AuthActionState = idleState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const email = readString(formData, "email").toLowerCase();
+  const password = readString(formData, "password");
+  if (!validEmail(email) || password.length === 0 || password.length > 1024) {
+    return { kind: "error", message: "Enter a valid email address and password." };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    // Same response for unknown users, wrong passwords and unconfirmed accounts.
+    return { kind: "error", message: "Unable to sign in with those details." };
+  }
+  redirect("/app");
+}
+
+export async function requestPasswordResetAction(
+  _previousState: AuthActionState = idleState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const email = readString(formData, "email").toLowerCase();
+  const genericResponse = {
+    kind: "success" as const,
+    message: "If an eligible account exists, password recovery instructions will be sent.",
+  };
+  if (!validEmail(email)) return genericResponse;
+
+  const appUrl = process.env.APP_URL;
+  if (!appUrl) return { kind: "error", message: "Password recovery is temporarily unavailable." };
+
+  let redirectTo: string;
+  try {
+    const baseUrl = new URL(appUrl);
+    if (process.env.NODE_ENV === "production" && baseUrl.protocol !== "https:") {
+      return { kind: "error", message: "Password recovery is temporarily unavailable." };
+    }
+    const callback = new URL("/auth/callback", baseUrl);
+    callback.searchParams.set("next", "/reset-password");
+    redirectTo = callback.toString();
+  } catch {
+    return { kind: "error", message: "Password recovery is temporarily unavailable." };
+  }
+
+  const supabase = await createClient();
+  await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+  return genericResponse;
+}
+
+export async function updatePasswordAction(
+  _previousState: AuthActionState = idleState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const password = readString(formData, "password");
+  const confirmation = readString(formData, "confirmPassword");
+  if (password.length < 12 || password.length > 128) {
+    return { kind: "error", message: "Use a password between 12 and 128 characters." };
+  }
+  if (password !== confirmation) return { kind: "error", message: "The passwords do not match." };
+
+  const supabase = await createClient();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user?.email_confirmed_at) {
+    return { kind: "error", message: "This recovery link is invalid or has expired. Request a new one." };
+  }
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { kind: "error", message: "The password could not be updated. Request a new recovery link." };
+  redirect("/app");
+}
+
+export async function signOutAction(): Promise<never> {
+  const supabase = await createClient();
+  await supabase.auth.signOut({ scope: "local" });
+  redirect("/login");
+}
