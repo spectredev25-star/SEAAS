@@ -144,6 +144,51 @@ jobs:
       - name: Dependency audit
         run: pnpm audit --audit-level high
 
+  rls-integration:
+    name: PostgreSQL RLS integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: seaas_ci_only
+          POSTGRES_DB: seaas_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d seaas_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Bootstrap isolated Supabase Auth compatibility schema
+        env:
+          PGPASSWORD: seaas_ci_only
+        run: psql -h 127.0.0.1 -U postgres -d seaas_test -v ON_ERROR_STOP=1 -f supabase/tests/ci_bootstrap.sql
+      - name: Apply every committed database migration
+        shell: bash
+        env:
+          PGPASSWORD: seaas_ci_only
+        run: |
+          for migration in supabase/migrations/*.sql; do
+            echo "Applying ${migration}"
+            psql -h 127.0.0.1 -U postgres -d seaas_test -v ON_ERROR_STOP=1 -f "${migration}"
+          done
+      - name: Execute scoped RLS and privilege-escalation tests
+        env:
+          PGPASSWORD: seaas_ci_only
+        run: psql -h 127.0.0.1 -U postgres -d seaas_test -v ON_ERROR_STOP=1 -f supabase/tests/rls_authz.sql
+
   browser:
     name: Playwright authentication shell tests
     runs-on: ubuntu-24.04
