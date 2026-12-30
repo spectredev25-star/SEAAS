@@ -877,16 +877,16 @@ select public.transition_import_batch(
   '90000000-0000-4000-8000-000000000001', 'validating'
 );
 
-insert into public.import_batch_rows(batch_id, row_number, raw_data, mapped_data)
-values (
-  '90000000-0000-4000-8000-000000000001', 1,
-  '{"Matric No":"SEAAS/27/004","First Name":"Import","Last Name":"Student"}'::jsonb,
-  '{"matric_number":"SEAAS/27/004","first_name":"Import","last_name":"Student","programme":"Computer Science","current_level":"100","admission_year":"2027","student_status":"active"}'::jsonb
-);
-select public.validate_import_batch_row(
+select public.stage_import_batch_rows(
   '90000000-0000-4000-8000-000000000001',
-  (select id from public.import_batch_rows where batch_id = '90000000-0000-4000-8000-000000000001'),
-  '{"matric_number":"SEAAS/27/004","first_name":"Import","last_name":"Student","programme":"Computer Science","current_level":"100","admission_year":"2027","student_status":"active"}'::jsonb
+  '[{"raw_data":{"Matric No":"SEAAS/27/004","First Name":"Import","Last Name":"Student"}}]'::jsonb
+);
+select public.validate_import_batch_rows(
+  '90000000-0000-4000-8000-000000000001',
+  (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'row_id', id,
+    'mapped_data', '{"matric_number":"SEAAS/27/004","first_name":"Import","last_name":"Student","programme":"Computer Science","current_level":"100","admission_year":"2027","student_status":"active"}'::jsonb
+  )) from public.import_batch_rows where batch_id = '90000000-0000-4000-8000-000000000001')
 );
 select public.transition_import_batch(
   '90000000-0000-4000-8000-000000000001', 'awaiting_approval', 1, 1, 0, 0
@@ -918,16 +918,16 @@ insert into public.import_batches (
   '{"academic_session_id":"40000000-0000-4000-8000-000000000001","semester_id":"50000000-0000-4000-8000-000000000001"}'::jsonb
 );
 select public.transition_import_batch('90000000-0000-4000-8000-000000000002', 'validating');
-insert into public.import_batch_rows(batch_id, row_number, raw_data, mapped_data)
-values (
-  '90000000-0000-4000-8000-000000000002', 1,
-  '{"Matric No":"SEAAS/26/001","Course Code":"CSC101"}'::jsonb,
-  '{"matric_number":"SEAAS/26/001","course_code":"CSC101","status":"registered"}'::jsonb
-);
-select public.validate_import_batch_row(
+select public.stage_import_batch_rows(
   '90000000-0000-4000-8000-000000000002',
-  (select id from public.import_batch_rows where batch_id = '90000000-0000-4000-8000-000000000002'),
-  '{"matric_number":"SEAAS/26/001","course_code":"CSC101","status":"registered"}'::jsonb
+  '[{"raw_data":{"Matric No":"SEAAS/26/001","Course Code":"CSC101"}}]'::jsonb
+);
+select public.validate_import_batch_rows(
+  '90000000-0000-4000-8000-000000000002',
+  (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'row_id', id,
+    'mapped_data', '{"matric_number":"SEAAS/26/001","course_code":"CSC101","status":"registered"}'::jsonb
+  )) from public.import_batch_rows where batch_id = '90000000-0000-4000-8000-000000000002')
 );
 select public.transition_import_batch('90000000-0000-4000-8000-000000000002', 'awaiting_approval', 1, 1, 0, 0);
 select public.decide_import_batch('90000000-0000-4000-8000-000000000002', 'approved', 'Validated registration batch');
