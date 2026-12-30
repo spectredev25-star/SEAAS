@@ -90,13 +90,13 @@ export default async function RegistrationsPage({
             <AcademicInput name="q" defaultValue={search} placeholder="Matric no, name or course" maxLength={100} />
           </AcademicField>
           <AcademicField label="Academic session">
-            <AcademicSelect name="session_id" defaultValue={sessionId}>
+            <AcademicSelect name="session_id" defaultValue={sessionId ?? ""}>
               <option value="">All sessions</option>
               {sessions.map((session) => <option key={session.id} value={session.id}>{session.name}</option>)}
             </AcademicSelect>
           </AcademicField>
           <AcademicField label="Semester">
-            <AcademicSelect name="semester_id" defaultValue={semesterId}>
+            <AcademicSelect name="semester_id" defaultValue={semesterId ?? ""}>
               <option value="">All semesters</option>
               {semesters.filter((semester) => !sessionId || semester.academic_session_id === sessionId).map((semester) => <option key={semester.id} value={semester.id}>{semester.name}</option>)}
             </AcademicSelect>
