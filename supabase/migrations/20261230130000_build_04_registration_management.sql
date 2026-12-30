@@ -94,7 +94,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $build04$
 declare
   existing_rows integer;
 begin
@@ -110,7 +110,7 @@ begin
   end if;
   return new;
 end;
-$;
+$build04$;
 revoke all on function private.guard_import_batch_row_insert() from public, anon, authenticated;
 create trigger import_batch_rows_bound_size
 before insert on public.import_batch_rows
@@ -334,7 +334,7 @@ create or replace function private.validate_course_registration()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $build04$
 declare
   student_state text;
   course_state text;
@@ -375,7 +375,7 @@ begin
 
   return new;
 end;
-$;
+$build04$;
 revoke all on function private.validate_course_registration() from public, anon, authenticated;
 create trigger course_registrations_validate_references
 before insert on public.course_registrations
@@ -398,12 +398,12 @@ create or replace function private.guard_build04_updated_at()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $build04$
 begin
   new.updated_at := pg_catalog.now();
   return new;
 end;
-$;
+$build04$;
 revoke all on function private.guard_build04_updated_at() from public, anon, authenticated;
 
 create trigger import_batches_set_updated_at
@@ -423,7 +423,7 @@ create or replace function private.guard_course_registration_immutable()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $build04$
 begin
   if new.id is distinct from old.id
     or new.institution_id is distinct from old.institution_id
@@ -440,7 +440,7 @@ begin
   end if;
   return new;
 end;
-$;
+$build04$;
 revoke all on function private.guard_course_registration_immutable() from public, anon, authenticated;
 create trigger course_registrations_immutable_scope
 before update on public.course_registrations
@@ -458,7 +458,7 @@ returns public.import_batches
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $build04$
 declare
   batch public.import_batches%rowtype;
   allowed boolean := false;
@@ -519,7 +519,7 @@ begin
 
   return batch;
 end;
-$;
+$build04$;
 revoke all on function private.transition_import_batch(uuid, text, integer, integer, integer, integer) from public, anon;
 grant execute on function private.transition_import_batch(uuid, text, integer, integer, integer, integer) to authenticated;
 
@@ -535,11 +535,11 @@ returns public.import_batches
 language sql
 security invoker
 set search_path = ''
-as $
+as $build04$
   select private.transition_import_batch(
     target_batch_id, target_status, target_total, target_valid, target_invalid, target_duplicates
   );
-$;
+$build04$;
 revoke all on function public.transition_import_batch(uuid, text, integer, integer, integer, integer) from public, anon;
 grant execute on function public.transition_import_batch(uuid, text, integer, integer, integer, integer) to authenticated;
 
@@ -552,7 +552,7 @@ returns public.import_batches
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $build04$
 declare
   batch public.import_batches%rowtype;
 begin
@@ -597,7 +597,7 @@ begin
 
   return batch;
 end;
-$;
+$build04$;
 revoke all on function private.decide_import_batch(uuid, text, text) from public, anon;
 grant execute on function private.decide_import_batch(uuid, text, text) to authenticated;
 
@@ -610,9 +610,9 @@ returns public.import_batches
 language sql
 security invoker
 set search_path = ''
-as $
+as $build04$
   select private.decide_import_batch(target_batch_id, target_decision, target_reason);
-$;
+$build04$;
 revoke all on function public.decide_import_batch(uuid, text, text) from public, anon;
 grant execute on function public.decide_import_batch(uuid, text, text) to authenticated;
 
@@ -627,7 +627,7 @@ create or replace function private.guard_course_registration_reason()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $build04$
 begin
   if tg_op = 'INSERT' then
     if new.import_batch_id is null and nullif(pg_catalog.btrim(new.status_reason), '') is null then
@@ -641,7 +641,7 @@ begin
   end if;
   return new;
 end;
-$;
+$build04$;
 revoke all on function private.guard_course_registration_reason() from public, anon, authenticated;
 create trigger course_registrations_reason_required
 before insert or update on public.course_registrations
@@ -649,7 +649,7 @@ for each row execute function private.guard_course_registration_reason();
 
 -- Import source files live in a private bucket. The path binds each object to
 -- the institution, department and already-created batch; no public URLs.
-do $
+do $build04$
 begin
   if to_regclass('storage.buckets') is not null and to_regclass('storage.objects') is not null then
     insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -708,7 +708,7 @@ begin
       )';
   end if;
 end;
-$;
+$build04$;
 
 -- Append-only metadata audit. No student field values, source-file contents,
 -- or registration reason text are copied into this log.
@@ -735,7 +735,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $build04$
 declare
   entity_name text := tg_table_name;
   record_uuid uuid;
@@ -788,7 +788,7 @@ begin
   );
   return new;
 end;
-$;
+$build04$;
 revoke all on function private.audit_build04_change() from public, anon, authenticated;
 
 create trigger import_batches_audit
@@ -815,7 +815,7 @@ returns public.import_batch_rows
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $build04$
 declare
   batch public.import_batches%rowtype;
   staged public.import_batch_rows%rowtype;
@@ -1025,7 +1025,7 @@ begin
 
   return staged;
 end;
-$;
+$build04$;
 revoke all on function private.validate_import_batch_row(uuid, uuid, jsonb) from public, anon;
 grant execute on function private.validate_import_batch_row(uuid, uuid, jsonb) to authenticated;
 
@@ -1038,9 +1038,9 @@ returns public.import_batch_rows
 language sql
 security invoker
 set search_path = ''
-as $
+as $build04$
   select private.validate_import_batch_row(target_batch_id, target_row_id, target_mapped_data);
-$;
+$build04$;
 revoke all on function public.validate_import_batch_row(uuid, uuid, jsonb) from public, anon;
 grant execute on function public.validate_import_batch_row(uuid, uuid, jsonb) to authenticated;
 
@@ -1051,7 +1051,7 @@ returns public.import_batches
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $build04$
 declare
   batch public.import_batches%rowtype;
   created_count integer := 0;
@@ -1181,7 +1181,7 @@ begin
   select * into batch from public.import_batches where id = target_batch_id;
   return batch;
 end;
-$;
+$build04$;
 revoke all on function private.commit_import_batch(uuid) from public, anon;
 grant execute on function private.commit_import_batch(uuid) to authenticated;
 
@@ -1190,9 +1190,9 @@ returns public.import_batches
 language sql
 security invoker
 set search_path = ''
-as $
+as $build04$
   select private.commit_import_batch(target_batch_id);
-$;
+$build04$;
 revoke all on function public.commit_import_batch(uuid) from public, anon;
 grant execute on function public.commit_import_batch(uuid) to authenticated;
 
