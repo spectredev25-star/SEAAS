@@ -1,0 +1,63 @@
+name: SEAAS Local Supabase Verification
+
+on:
+  push:
+    branches: ["build-04/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seaas-local-supabase-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-supabase:
+    name: Boot local Supabase, apply migrations and verify RLS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Configure SHA-256 checkout
+        run: |
+          git config --global init.defaultObjectFormat sha256
+          test "$(git config --global --get init.defaultObjectFormat)" = "sha256"
+
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - name: Install pinned Supabase CLI
+        run: |
+          npm install --global supabase@2.80.5
+          supabase --version
+
+      - name: Verify Docker is available
+        run: docker info
+
+      - name: Start isolated local Supabase stack
+        run: supabase start
+
+      - name: Reset local database and apply every committed migration
+        run: supabase db reset
+
+      - name: Verify local Auth, Storage, schema and RLS
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          test -n "${API_URL:-}"
+          test -n "${ANON_KEY:-}"
+          test -n "${SERVICE_ROLE_KEY:-}"
+          test -n "${DB_URL:-}"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/local_supabase_smoke.sql
+
+      - name: Stop local Supabase stack
+        if: always()
+        run: |
+          if command -v supabase >/dev/null 2>&1; then
+            supabase stop --no-backup
+          fi

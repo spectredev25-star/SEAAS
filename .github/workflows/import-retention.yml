@@ -1,0 +1,40 @@
+name: SEAAS private import-file retention
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seaas-import-file-retention
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Delete expired private import source files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require configured endpoint and cron secret
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          IMPORT_RETENTION_CRON_SECRET: ${{ secrets.IMPORT_RETENTION_CRON_SECRET }}
+        run: |
+          test -n "$SUPABASE_URL" || { echo "Missing SUPABASE_URL repository secret"; exit 1; }
+          test -n "$IMPORT_RETENTION_CRON_SECRET" || { echo "Missing IMPORT_RETENTION_CRON_SECRET repository secret"; exit 1; }
+          case "$SUPABASE_URL" in https://*.supabase.co) ;; *) echo "SUPABASE_URL must be the HTTPS Supabase project URL"; exit 1 ;; esac
+
+      - name: Invoke private import-file retention function
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          IMPORT_RETENTION_CRON_SECRET: ${{ secrets.IMPORT_RETENTION_CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error \
+            --request POST \
+            --header "x-seaas-cron-secret: $IMPORT_RETENTION_CRON_SECRET" \
+            "$SUPABASE_URL/functions/v1/cleanup-academic-imports"

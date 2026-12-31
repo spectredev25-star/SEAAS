@@ -841,4 +841,335 @@ begin
 end;
 $academic$;
 
+
+-- Build 04: scoped import lifecycle, server-side validation, atomic commit and registration integrity.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+set local role authenticated;
+
+do $build04$
+begin
+  if not private.has_permission('department.student_import.manage',
+    '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001') then
+    raise exception 'Department student import permission was not seeded';
+  end if;
+  if private.has_permission('department.student_import.manage',
+    '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002') then
+    raise exception 'Department student import permission escaped scope';
+  end if;
+  if has_table_privilege(current_user, 'private.import_audit_log', 'SELECT') then
+    raise exception 'Build 04 import audit log is exposed to authenticated users';
+  end if;
+  if has_table_privilege(current_user, 'public.import_batches', 'UPDATE') then
+    raise exception 'Import batch lifecycle can be changed outside the guarded RPC';
+  end if;
+end;
+$build04$;
+
+insert into public.import_batches (
+  id, institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by, import_options
+) values (
+  '90000000-0000-4000-8000-000000000001',
+  '20000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000001',
+  'students', 'students.csv', repeat('a', 64), '10000000-0000-4000-8000-000000000001',
+  '{"expected_rows":1}'::jsonb
+);
+select public.transition_import_batch(
+  '90000000-0000-4000-8000-000000000001', 'validating'
+);
+
+select public.stage_import_batch_rows(
+  '90000000-0000-4000-8000-000000000001',
+  '[{"row_number":1,"raw_data":{"Matric No":"SEAAS/27/004","First Name":"Import","Last Name":"Student"}}]'::jsonb
+);
+select public.validate_import_batch_rows(
+  '90000000-0000-4000-8000-000000000001',
+  (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'row_id', id,
+    'mapped_data', '{"matric_number":"SEAAS/27/004","first_name":"Import","last_name":"Student","programme":"Computer Science","current_level":"100","admission_year":"2027","student_status":"active"}'::jsonb
+  )) from public.import_batch_rows where batch_id = '90000000-0000-4000-8000-000000000001')
+);
+select public.transition_import_batch(
+  '90000000-0000-4000-8000-000000000001', 'awaiting_approval', 1, 1, 0, 0
+);
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+do $build04$
+begin
+  begin
+    perform public.decide_import_batch('90000000-0000-4000-8000-000000000001', 'approved', 'Cross-department approval attempt');
+    raise exception 'A user outside the batch scope approved the import';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$build04$;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+select public.decide_import_batch('90000000-0000-4000-8000-000000000001', 'approved', 'Validated test batch');
+select public.commit_import_batch('90000000-0000-4000-8000-000000000001');
+do $build04$
+begin
+  if (select pg_catalog.count(*) from public.get_import_audit_history(
+    '90000000-0000-4000-8000-000000000001', 50, 0
+  )) < 3 then
+    raise exception 'Import audit history did not retain the expected batch and approval events';
+  end if;
+end;
+$build04$;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+do $build04$
+begin
+  begin
+    perform * from public.get_import_audit_history('90000000-0000-4000-8000-000000000001', 50, 0);
+    raise exception 'A user outside the batch department read import audit history';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$build04$;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+
+do $build04$
+begin
+  if not exists (select 1 from public.students where institution_id = '20000000-0000-4000-8000-000000000001'
+    and department_id = '30000000-0000-4000-8000-000000000001' and matric_number = 'SEAAS/27/004') then
+    raise exception 'Approved student import did not create the expected scoped student';
+  end if;
+  if not exists (select 1 from public.import_batches where id = '90000000-0000-4000-8000-000000000001'
+    and status = 'completed' and created_rows = 1) then
+    raise exception 'Student import batch did not complete with the expected counts';
+  end if;
+end;
+$build04$;
+
+insert into public.import_batches (
+  id, institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by, import_options
+) values (
+  '90000000-0000-4000-8000-000000000002',
+  '20000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000001',
+  'course_registrations', 'registrations.csv', repeat('b', 64),
+  '10000000-0000-4000-8000-000000000001',
+  '{"expected_rows":1,"academic_session_id":"40000000-0000-4000-8000-000000000001","semester_id":"50000000-0000-4000-8000-000000000001"}'::jsonb
+);
+select public.transition_import_batch('90000000-0000-4000-8000-000000000002', 'validating');
+select public.stage_import_batch_rows(
+  '90000000-0000-4000-8000-000000000002',
+  '[{"row_number":1,"raw_data":{"Matric No":"SEAAS/26/001","Course Code":"CSC101"}}]'::jsonb
+);
+select public.validate_import_batch_rows(
+  '90000000-0000-4000-8000-000000000002',
+  (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'row_id', id,
+    'mapped_data', '{"matric_number":"SEAAS/26/001","course_code":"CSC101","status":"registered"}'::jsonb
+  )) from public.import_batch_rows where batch_id = '90000000-0000-4000-8000-000000000002')
+);
+select public.transition_import_batch('90000000-0000-4000-8000-000000000002', 'awaiting_approval', 1, 1, 0, 0);
+select public.decide_import_batch('90000000-0000-4000-8000-000000000002', 'approved', 'Validated registration batch');
+select public.commit_import_batch('90000000-0000-4000-8000-000000000002');
+
+do $build04$
+begin
+  if not exists (
+    select 1 from public.course_registrations
+    where student_id = '70000000-0000-4000-8000-000000000001'
+      and course_id = '60000000-0000-4000-8000-000000000001'
+      and academic_session_id = '40000000-0000-4000-8000-000000000001'
+      and semester_id = '50000000-0000-4000-8000-000000000001'
+      and status = 'registered'
+  ) then
+    raise exception 'Approved course registration import did not create the expected registration';
+  end if;
+  if not exists (select 1 from public.import_batches where id = '90000000-0000-4000-8000-000000000002'
+    and status = 'completed' and created_rows = 1) then
+    raise exception 'Registration import batch did not complete with the expected counts';
+  end if;
+end;
+$build04$;
+
+
+-- Registration search is parameterized and terminal states cannot be forged through the generic transition RPC.
+do $build04$
+begin
+  if (select pg_catalog.count(*) from public.search_course_registrations(
+    '20000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000001',
+    'SEAAS/26/001', null, null, null, 50, 0
+  )) <> 1 then
+    raise exception 'Scoped registration search did not return the expected registration';
+  end if;
+  if (select pg_catalog.count(*) from public.search_course_registrations(
+    '20000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000001',
+    ''' OR 1=1--', null, null, null, 50, 0
+  )) <> 0 then
+    raise exception 'Registration search treated user input as SQL';
+  end if;
+  begin
+    perform public.transition_import_batch('90000000-0000-4000-8000-000000000002', 'processing');
+    raise exception 'A client forged the processing state';
+  exception when check_violation then
+    null;
+  end;
+  if has_table_privilege(current_user, 'public.import_batch_rows', 'UPDATE')
+    or has_table_privilege(current_user, 'public.import_batch_rows', 'INSERT') then
+    raise exception 'Authenticated users can directly modify or stage import rows outside guarded RPCs';
+  end if;
+end;
+$build04$;
+
+-- A repeated registration tuple is rejected by the database unique constraint.
+do $build04$
+begin
+  begin
+    insert into public.course_registrations (
+      institution_id, department_id, student_id, course_id, academic_session_id, semester_id,
+      status, status_reason, created_by, updated_by
+    ) values (
+      '20000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000001',
+      '70000000-0000-4000-8000-000000000001',
+      '60000000-0000-4000-8000-000000000001',
+      '40000000-0000-4000-8000-000000000001',
+      '50000000-0000-4000-8000-000000000001',
+      'registered', 'duplicate test', '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000001'
+    );
+    raise exception 'Duplicate course registration tuple was accepted';
+  exception when unique_violation then null;
+  end;
+end;
+$build04$;
+
+-- Department administrators cannot create batches or registrations in another department.
+do $build04$
+begin
+  begin
+    insert into public.import_batches (
+      institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by
+    ) values (
+      '20000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000002',
+      'students', 'cross-department.csv', repeat('c', 64),
+      '10000000-0000-4000-8000-000000000001'
+    );
+    raise exception 'Cross-department import batch was accepted';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$build04$;
+
+
+-- Duplicate source checksum is rejected within the same institution, department and import type.
+do $build04$
+begin
+  begin
+    insert into public.import_batches (
+      institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by
+    ) values (
+      '20000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000001',
+      'students', 'duplicate-students.csv', repeat('a', 64),
+      '10000000-0000-4000-8000-000000000001'
+    );
+    raise exception 'A duplicate import checksum was accepted';
+  exception when unique_violation then
+    null;
+  end;
+end;
+$build04$;
+
+-- Force the second student insert to fail. The first insert and the batch's
+-- processing transition must roll back together; the approved batch is retryable.
+insert into public.import_batches (
+  id, institution_id, department_id, import_type, source_filename, source_sha256, uploaded_by, import_options
+) values (
+  '90000000-0000-4000-8000-000000000003',
+  '20000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000001',
+  'students', 'rollback-students.csv', repeat('d', 64),
+  '10000000-0000-4000-8000-000000000001',
+  '{"expected_rows":2}'::jsonb
+);
+select public.transition_import_batch('90000000-0000-4000-8000-000000000003', 'validating');
+select public.stage_import_batch_rows(
+  '90000000-0000-4000-8000-000000000003',
+  '[
+    {"row_number":1,"raw_data":{"Matric No":"SEAAS/27/005"}},
+    {"row_number":2,"raw_data":{"Matric No":"SEAAS/27/006"}}
+  ]'::jsonb
+);
+select public.validate_import_batch_rows(
+  '90000000-0000-4000-8000-000000000003',
+  (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'row_id', id,
+    'mapped_data', pg_catalog.jsonb_build_object(
+      'matric_number', raw_data->>'Matric No',
+      'first_name', 'Rollback',
+      'last_name', 'Test',
+      'programme', 'Computer Science',
+      'current_level', '100',
+      'admission_year', '2027',
+      'student_status', 'active'
+    )
+  ) order by row_number)
+  from public.import_batch_rows where batch_id = '90000000-0000-4000-8000-000000000003')
+);
+select public.transition_import_batch(
+  '90000000-0000-4000-8000-000000000003', 'awaiting_approval', 2, 2, 0, 0
+);
+select public.decide_import_batch(
+  '90000000-0000-4000-8000-000000000003', 'approved', 'Atomic rollback regression test'
+);
+
+reset role;
+create function pg_temp.force_build04_student_insert_failure()
+returns trigger
+language plpgsql
+as $force$
+begin
+  if new.matric_number = 'SEAAS/27/006' then
+    raise exception 'intentional Build 04 rollback test failure';
+  end if;
+  return new;
+end;
+$force$;
+create trigger build04_force_student_insert_failure
+before insert on public.students
+for each row execute function pg_temp.force_build04_student_insert_failure();
+
+set local role authenticated;
+do $build04$
+declare
+  failed boolean := false;
+begin
+  begin
+    perform public.commit_import_batch('90000000-0000-4000-8000-000000000003');
+  exception when others then
+    failed := true;
+  end;
+  if not failed then
+    raise exception 'The forced commit failure did not occur';
+  end if;
+  if exists (
+    select 1 from public.students
+    where institution_id = '20000000-0000-4000-8000-000000000001'
+      and matric_number in ('SEAAS/27/005', 'SEAAS/27/006')
+  ) then
+    raise exception 'A partial student import survived the forced commit failure';
+  end if;
+  if not exists (
+    select 1 from public.import_batches
+    where id = '90000000-0000-4000-8000-000000000003' and status = 'approved'
+  ) then
+    raise exception 'Failed atomic commit did not leave the batch approved for retry';
+  end if;
+end;
+$build04$;
+reset role;
+drop trigger build04_force_student_insert_failure on public.students;
+
+set local role authenticated;
+
+reset role;
+
 rollback;

@@ -2,7 +2,7 @@ name: SEAAS CI
 
 on:
   push:
-    branches: [main, "build-02/**", "build-03/**"]
+    branches: [main, "build-02/**", "build-03/**", "build-04/**"]
   pull_request:
     branches: [main]
 
@@ -126,6 +126,10 @@ jobs:
         run: deno check --node-modules-dir=auto supabase/functions/student-photo-upload/index.ts
       - name: Test student photo signature and size validation
         run: deno test supabase/functions/student-photo-upload/image-validation_test.ts
+      - name: Type-check private import retention Edge Function
+        run: deno check --node-modules-dir=auto supabase/functions/cleanup-academic-imports/index.ts
+      - name: Test private import retention policy helpers
+        run: deno test supabase/functions/cleanup-academic-imports/retention.test.ts
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:

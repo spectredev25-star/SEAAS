@@ -39,6 +39,22 @@ supabase/tests/rls_authz.sql exercises separate transaction-scoped identities fo
 
 Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFINER event-trigger function named `ensure_rls`. It is owned by `postgres`, uses the fixed `pg_catalog, pg_temp` search path, and automatically enables RLS on newly created public tables. The Security Advisor initially flagged its default EXECUTE ACL. Build 02 revoked EXECUTE from `PUBLIC`, `anon` and `authenticated`. A transaction-scoped probe confirmed the event trigger still automatically enabled RLS after the revoke. The Security Advisor no longer reports the two SECURITY DEFINER execution warnings. Do not re-grant client EXECUTE or expose this event-trigger function as an application RPC.
 
+## Build 04 security controls (in progress)
+
+The Build 04 migration is designed to preserve the existing institution/department authorization model:
+
+- Import batch creation, row visibility, approval, registration reads and registration writes are scoped through existing permission helpers and RLS.
+- Lifecycle transitions, validation, approval and commit are exposed through narrowly granted RPC wrappers; internal functions live in the non-exposed `private` schema, use an empty search path, and check the authenticated actor and exact batch scope.
+- Batch state cannot be changed with direct table UPDATE grants. Approval records cannot be inserted directly by authenticated clients.
+- Validation derives student/course IDs from scoped database records; clients cannot set a row to valid by directly updating its status.
+- Composite foreign keys bind each registration to a student, course, session and semester in the same institution/department scope.
+- Unique constraints prevent duplicate registration tuples and duplicate file checksums. Transactional commit uses conflict-safe inserts to handle races.
+- Registration identity/scope fields are immutable. Manual registration and status changes require a reason.
+- Import source files are stored in a private Storage bucket with scoped read/insert policies; there are no public URLs or client delete/update policies. A separate scheduled Edge Function uses the service-role key only in the function runtime to delete source objects after the configured retention period (default 30 days, terminal batches only). The function requires a dedicated shared cron secret, validates object-path components, records a deletion timestamp, and retains batch/audit metadata. The function and daily GitHub Actions workflow are committed but must be deployed/configured before the schedule is operational.
+- The private import audit log records actors, changed fields and status transitions without copying student PII values or source contents.
+
+**Remaining security and release work:** the migration is still branch-only and must pass final isolated Supabase migration verification before any production application. The source-file bucket is private and has scoped read/insert policies, but there is no automated retention/deletion job yet. The branch has parser and export tests plus PostgreSQL/RLS integration coverage; it does not yet have authenticated Build 04 browser workflows against real Supabase Auth, concurrent-import tests or forced-rollback regression tests. Update modes also remain unimplemented, so existing records are not silently overwritten. Keep production migration unapplied until these gaps are closed.
+
 ## Build 03 data protection
 
 - Student photos are stored in a private student-photos bucket, limited to JPEG/PNG/WebP and 5 MB. Storage object policies independently enforce the student institution/department scope; table RLS does not grant file access by itself.
@@ -62,4 +78,4 @@ Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFIN
 
 ## Current limitations
 
-No CSV/Excel imports, course registrations, examinations, attendance, grading, OCR, hardware integration or student portal are implemented. Account invitation and membership provisioning remain trusted-operator workflows. Real student records and photos have not been seeded.
+Build 04 student/course-registration imports and registration management are implemented on the feature branch but remain release-incomplete: update modes, automated import-file retention, concurrent-import coverage and authenticated import/approval browser tests are outstanding. Examinations, attendance, grading, OCR, hardware integration and the student portal remain outside the current build scope. Account invitation and membership provisioning remain trusted-operator workflows. Real student records and photos have not been seeded.

@@ -10,6 +10,8 @@ const links = [
   ["Semesters", "/app/academic/semesters"],
   ["Courses", "/app/academic/courses"],
   ["Students", "/app/academic/students"],
+  ["Course registrations", "/app/academic/registrations"],
+  ["Imports", "/app/academic/imports"],
   ["Lecturer assignments", "/app/academic/lecturers"],
 ] as const;
 
