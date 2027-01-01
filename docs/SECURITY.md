@@ -3,14 +3,14 @@
 ## Implemented safeguards
 
 - Supabase Auth email/password only; no public sign-up UI.
-- Server-side token-hash verification for invite, email confirmation and recovery; PKCE callback exchange remains available with canonical-origin redirect validation.
+- Invitation acceptance currently uses the Supabase default implicit-flow fragment at `/auth/invite/callback`; the browser removes tokens from the URL before establishing a cookie-backed session and verifies identity with `getUser()`. Explicit token-hash templates use the fixed-destination `/auth/confirm` handler; PKCE exchange remains isolated to `/auth/callback`.
 - Cookie sessions managed by `@supabase/ssr`; Next.js 16 Proxy refreshes via `getClaims()`.
 - Protected server operations validate identity with `getUser()`, confirmed email, active profile and active membership.
 - Generic sign-in and recovery responses reduce account enumeration.
 - Password input is preserved verbatim; only email addresses are trimmed and normalized.
 - No credentials or tokens are logged.
 - No service-role credential is present in tracked files, the Next.js runtime or browser bundles. The student-photo Edge Function reads the service-role credential only from Supabase-managed function secrets and uses it only for Storage upload/cleanup; it never returns or logs that credential.
-- Role, permission and membership changes have no authenticated write grants.
+- Role, permission and membership changes have no authenticated write grants. The one-time first department administrator bootstrap is a trusted psql-only transaction, not a public endpoint. Subsequent membership activation remains operator-only until a scoped administrator workflow is implemented.
 - Profiles are readable by their owner; users can update only display name and avatar URL. The lecturer-directory RPC exposes only verified active lecturer/coordinator identity fields to administrators with matching assignment permissions.
 - All public application tables have RLS enabled, including all five Build 03 academic tables. Shared academic sessions and semesters are writable only by institution administrators; department administrators have read-only calendar access.
 - SECURITY DEFINER helpers use an empty search path, qualified references, restricted execution and a non-exposed schema.
@@ -47,6 +47,12 @@ Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFIN
 - Course and matriculation identifiers use case-insensitive unique indexes. Composite foreign keys prevent a course or student from being attached to a department in another institution.
 - Lecturer assignment records are immutable in scope and may transition only from active to revoked. The database trigger validates assignee membership, active profile, confirmed email, course/session scope and the acting administrator's permission.
 - The academic audit log is in the non-exposed private schema, has RLS enabled with a deny-all client policy, and has no client table grants. It stores changed field names and status transitions rather than student PII values.
+
+## Build 02.1 authentication findings
+
+- Supabase Auth logs for the observed production invite recorded successful invitation issuance and a successful signup using the implicit flow. A later request to `/verify` returned `403 One-time token not found`, consistent with a consumed/replayed one-time link; it is not evidence that invitation issuance failed. Users must be directed to password recovery when the Auth identity already exists and the original one-time link has been consumed.
+- Auth logs showed the requesting application origin as `https://seaas-evergreen26.vercel.app`, while the repository previously documented `https://seaas.vercel.app`. The exact production Vercel domain, Supabase Site URL, redirect allow-list and Vercel `APP_URL` must be reconciled by an operator against Vercel → Settings → Domains. No production hostname is assumed by `.env.example`.
+- Supabase Security Advisor currently reports `auth_leaked_password_protection` as a warning. Enable leaked password protection in Supabase Dashboard → Authentication → Settings / Password Security (label may vary) and verify that the Security Advisor finding clears. This setting was not changed by the repository or database tools.
 
 ## Required before production
 
