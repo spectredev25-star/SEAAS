@@ -37,7 +37,6 @@ describe("POST /api/admin/invitations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.APP_URL = "https://seaas.vercel.app";
-    process.env.NODE_ENV = "production";
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://project.supabase.co";
     process.env.SUPABASE_SECRET_KEY = "sb_secret_test_only";
     mocks.authorizePermission
