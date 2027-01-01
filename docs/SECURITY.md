@@ -9,7 +9,7 @@
 - Generic sign-in and recovery responses reduce account enumeration.
 - Password input is preserved verbatim; only email addresses are trimmed and normalized.
 - No credentials or tokens are logged.
-- No service-role credential is present in tracked files, the Next.js runtime or browser bundles. The student-photo Edge Function reads the service-role credential only from Supabase-managed function secrets and uses it only for Storage upload/cleanup; it never returns or logs that credential.
+- No privileged Supabase credential is tracked in Git or exposed in browser bundles. The invitation Route Handler reads `SUPABASE_SECRET_KEY` only from the server environment for the protected Admin API call; the student-photo Edge Function reads its own privileged credential only from Supabase-managed function secrets. Neither credential is returned to clients or logged. The server key must never use a `NEXT_PUBLIC_` prefix.
 - Role, permission and membership changes have no authenticated write grants. The one-time first department administrator bootstrap is a trusted psql-only transaction, not a public endpoint. Subsequent membership activation remains operator-only until a scoped administrator workflow is implemented.
 - Profiles are readable by their owner; users can update only display name and avatar URL. The lecturer-directory RPC exposes only verified active lecturer/coordinator identity fields to administrators with matching assignment permissions.
 - All public application tables have RLS enabled, including all five Build 03 academic tables. Shared academic sessions and semesters are writable only by institution administrators; department administrators have read-only calendar access.
