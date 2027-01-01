@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { resolveWorkspaceDestination } from "./destination";
+import { PERMISSIONS } from "./permissions";
 import type { AppIdentity } from "./server";
 
 const user = { id: "user-1", email: "user@example.test" } as AppIdentity extends { status: "active"; user: infer U } ? U : never;
 function active(roleCode: "platform_admin" | "institution_admin" | "department_admin" | "course_coordinator" | "lecturer" | "student"): AppIdentity {
-  return { status: "active", user, profile: { id: "user-1", full_name: "", email: "user@example.test", account_status: "active" }, memberships: [{ roleCode, institutionId: "institution-1", departmentId: roleCode === "institution_admin" ? null : "department-1", permissions: [] }] };
+  return { status: "active", user, profile: { id: "user-1", full_name: "", email: "user@example.test", account_status: "active" }, memberships: [{ roleCode, institutionId: "institution-1", departmentId: roleCode === "institution_admin" ? null : "department-1", permissions: roleCode === "institution_admin" ? [PERMISSIONS.institutionDepartmentsManage] : roleCode === "department_admin" ? [PERMISSIONS.departmentAcademicConfigurationManage] : [] }] };
 }
 
 describe("resolveWorkspaceDestination", () => {
