@@ -109,7 +109,7 @@ describe("authentication server actions", () => {
     await expect(updatePasswordAction(initialState, form({
       password: "a-long-secure-password",
       confirmPassword: "a-long-secure-password",
-    }))).rejects.toThrow("NEXT_REDIRECT:/app");
+    }))).rejects.toThrow("NEXT_REDIRECT:/app/academic");
     expect(mocks.updateUser).toHaveBeenCalledWith({ password: "a-long-secure-password" });
   });
 
