@@ -11,7 +11,8 @@ export default async function AccountPage() {
   const canInvite = canAccessPermission(identity.memberships, PERMISSIONS.platformInstitutionAdminsManage)
     || canAccessPermission(identity.memberships, PERMISSIONS.institutionDepartmentAdminsManage);
   const canOpenAcademicWorkspace = identity.memberships.some((membership) =>
-    membership.roleCode === "institution_admin" || membership.roleCode === "department_admin"
+    (membership.roleCode === "institution_admin" && membership.permissions.includes(PERMISSIONS.institutionDepartmentsManage)) ||
+    (membership.roleCode === "department_admin" && membership.permissions.includes(PERMISSIONS.departmentAcademicConfigurationManage))
   );
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col px-5 py-12 sm:px-8">
