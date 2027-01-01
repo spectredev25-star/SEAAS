@@ -4,9 +4,11 @@ vi.mock("server-only", () => ({}));
 
 import { getCanonicalAppOrigin } from "./origin";
 
+const originalAppUrl = process.env.APP_URL;
 afterEach(() => {
   vi.unstubAllEnvs();
-  delete process.env.APP_URL;
+  if (originalAppUrl === undefined) delete process.env.APP_URL;
+  else process.env.APP_URL = originalAppUrl;
 });
 
 describe("getCanonicalAppOrigin", () => {
