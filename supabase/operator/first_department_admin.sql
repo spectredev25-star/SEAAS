@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
 -- Execute only with psql as the trusted Supabase database operator (postgres).
 -- Supply all identifiers using psql -v arguments; values are quoted by psql.
