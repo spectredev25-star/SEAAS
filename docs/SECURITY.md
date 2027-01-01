@@ -52,7 +52,7 @@ Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFIN
 
 - Supabase Auth logs for the observed production invite recorded successful invitation issuance and a successful signup using the implicit flow. A later request to `/verify` returned `403 One-time token not found`, consistent with a consumed/replayed one-time link; it is not evidence that invitation issuance failed. Users must be directed to password recovery when the Auth identity already exists and the original one-time link has been consumed.
 - Auth logs showed the requesting application origin as `https://seaas-evergreen26.vercel.app`, while the repository previously documented `https://seaas.vercel.app`. The exact production Vercel domain, Supabase Site URL, redirect allow-list and Vercel `APP_URL` must be reconciled by an operator against Vercel → Settings → Domains. No production hostname is assumed by `.env.example`.
-- Supabase Security Advisor currently reports `auth_leaked_password_protection` as a warning. Enable leaked password protection in Supabase Dashboard → Authentication → Settings / Password Security (label may vary) and verify that the Security Advisor finding clears. This setting was not changed by the repository or database tools.
+- Supabase Security Advisor reports `auth_leaked_password_protection` as a warning. Enable it in Supabase Dashboard → Authentication → Settings → Password Security and verify the finding clears. Supabase documents this control as Pro-plan-and-above; the connected project tool does not expose the plan tier, so the operator must confirm eligibility or upgrade. This setting was not changed by the repository or database tools.
 
 ## Required before production
 
