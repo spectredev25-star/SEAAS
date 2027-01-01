@@ -20,6 +20,8 @@ export async function POST(request: NextRequest) {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return jsonError("Expected a JSON request.", 415);
   }
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > 2048) return jsonError("Invitation request is too large.", 413);
 
   const platformAuthorization = await authorizePermission(PERMISSIONS.platformInstitutionAdminsManage);
   const institutionAuthorization = platformAuthorization.ok
