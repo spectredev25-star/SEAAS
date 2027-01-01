@@ -52,7 +52,7 @@ describe("POST /api/admin/invitations", () => {
     const response = await POST(request({ email: " Person@Example.com " }));
     expect(response.status).toBe(200);
     expect(mocks.inviteUserByEmail).toHaveBeenCalledWith("person@example.com", {
-      redirectTo: "https://seaas.vercel.app/auth/invite/callback?next=%2Faccept-invite",
+      redirectTo: "https://seaas.vercel.app/auth/invite/callback",
     });
   });
 
