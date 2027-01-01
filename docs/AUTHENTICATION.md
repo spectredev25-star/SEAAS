@@ -116,9 +116,13 @@ Auth invitation delivery, invitation acceptance, email confirmation, password es
 
 The invitation issuer uses the Admin API only after checking the caller's active SEAAS permission. It does not create memberships, activate profiles, or accept role/scope values from the request.
 
+## Supabase password security
+
+The connected project's Security Advisor reports `auth_leaked_password_protection` as disabled. An operator must open Supabase Dashboard → Authentication → Settings → Password Security and enable **Leaked Password Protection**. Re-run Security Advisor and confirm the warning clears. Supabase documents this feature as available on Pro plan and above; the connected-project tool does not expose the subscription tier, so an operator must confirm eligibility. If the project is not eligible, upgrade the plan before enabling the control. Keep the application's 12-character minimum password validation and configure Supabase's server-side minimum/password-strength policy to match or exceed it.
+
 ## Email delivery and operational settings
 
-Configure a production SMTP provider, email templates, Auth rate limits and CAPTCHA/abuse controls in Supabase before real deployment. Verify that invite and recovery links reach the callback route. Supabase's default email sender is not intended as a production transactional mail service.
+Configure a production SMTP provider, email templates, Auth rate limits and CAPTCHA/abuse controls in Supabase before real deployment. The observed invitation log used `noreply@mail.app.supabase.io`, indicating the built-in sender at that time. Supabase documentation states that Free-plan projects created on or after 2026-06-03 cannot edit email templates while using the built-in sender; use custom SMTP, an Email Send Hook, or an eligible paid plan to apply `supabase/templates/invite.html`. Verify that invite and recovery links reach the intended callback routes.
 
 ## Database isolation test
 
