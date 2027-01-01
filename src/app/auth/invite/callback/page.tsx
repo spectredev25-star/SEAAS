@@ -34,8 +34,7 @@ export default function InviteCallbackPage() {
         if (!authError && window.sessionStorage.getItem(refreshMarker) === "1") {
           const { data, error } = await supabase.auth.getUser();
           if (!error && data.user?.email_confirmed_at) {
-            window.sessionStorage.setItem(refreshMarker, "1");
-      if (!cancelled) router.replace("/accept-invite");
+            if (!cancelled) router.replace("/accept-invite");
             return;
           }
           window.sessionStorage.removeItem(refreshMarker);
@@ -63,6 +62,7 @@ export default function InviteCallbackPage() {
         return;
       }
 
+      window.sessionStorage.setItem(refreshMarker, "1");
       if (!cancelled) router.replace("/accept-invite");
     }
 
