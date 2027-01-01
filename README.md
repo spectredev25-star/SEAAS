@@ -40,12 +40,12 @@ SEAAS is a security-conscious examination access and assessment platform for hig
 ## Authentication and access
 
 - Email/password sign-in; no public registration interface.
-- Email verification and PKCE callback handling.
+- Email verification, invitation acceptance and PKCE callback handling with flow-specific callbacks.
 - Password recovery and password update.
 - Server-side cookie sessions refreshed by the Next.js 16 Proxy.
 - Central server-side permission checks plus PostgreSQL RLS.
 - Active memberships are required before protected app access.
-- Role assignment and institutional scope changes are restricted to trusted database operators.
+- First department administrator provisioning uses a one-time trusted operator transaction; subsequent membership activation remains operator-only until an authorised administration workflow is delivered.
 
 See [Authentication and provisioning](docs/AUTHENTICATION.md), [Architecture](docs/ARCHITECTURE.md), and [Security](docs/SECURITY.md).
 
