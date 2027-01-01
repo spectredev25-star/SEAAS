@@ -40,7 +40,7 @@ SEAAS is a security-conscious examination access and assessment platform for hig
 ## Authentication and access
 
 - Email/password sign-in; no public registration interface.
-- Email verification, invitation acceptance and PKCE callback handling with flow-specific callbacks.
+- Email verification, explicit invitation acceptance and PKCE callback handling with flow-specific callbacks.
 - Password recovery and password update.
 - Server-side cookie sessions refreshed by the Next.js 16 Proxy.
 - Central server-side permission checks plus PostgreSQL RLS.
