@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { signOutAction } from "@/lib/auth/actions";
 import { requireAppIdentity } from "@/lib/auth/server";
+import { canAccessPermission, PERMISSIONS } from "@/lib/auth/permissions";
+import Link from "next/link";
 
 export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
   const identity = await requireAppIdentity();
+  const canInvite = canAccessPermission(identity.memberships, PERMISSIONS.platformInstitutionAdminsManage)
+    || canAccessPermission(identity.memberships, PERMISSIONS.institutionDepartmentAdminsManage);
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col px-5 py-12 sm:px-8">
       <header className="flex flex-wrap items-start justify-between gap-5 border-b border-white/10 pb-8">
@@ -14,9 +18,12 @@ export default async function AccountPage() {
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-100">Account access</h1>
           <p className="mt-2 text-sm text-zinc-400">Your session and active membership have been verified.</p>
         </div>
+        <div className="flex items-center gap-3">
+          {canInvite ? <Link href="/app/invitations" className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-orange-400">Invite user</Link> : null}
         <form action={signOutAction}>
           <button type="submit" className="rounded-lg border border-white/10 px-4 py-2 text-sm text-zinc-300 hover:bg-white/5">Sign out</button>
         </form>
+        </div>
       </header>
       <section className="mt-8 rounded-xl border border-white/10 bg-zinc-900 p-6">
         <h2 className="text-sm font-semibold text-zinc-200">Signed-in identity</h2>
