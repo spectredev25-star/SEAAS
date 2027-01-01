@@ -27,6 +27,8 @@ export default async function AuthErrorPage({
       footer={<Link href={recovery ? "/forgot-password" : "/login"} className="font-medium text-orange-400 hover:text-orange-300">{recovery ? "Request another recovery link" : "Return to sign in"}</Link>}
     >
       <p className="text-sm text-zinc-500">For security, SEAAS does not disclose token details or account-existence information.</p>
+      {!recovery ? <p className="mt-4 text-sm text-zinc-400">If you have already accepted an invitation, you can recover access to the existing account instead of requesting another invitation.</p> : null}
+      {!recovery ? <Link href="/forgot-password" className="mt-3 inline-block text-sm font-medium text-orange-400 hover:text-orange-300">Recover an existing account</Link> : null}
     </AuthPanel>
   );
 }
