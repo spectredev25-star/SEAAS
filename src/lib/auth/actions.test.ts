@@ -10,6 +10,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
+  getAppIdentity: vi.fn(),
   redirect: vi.fn((path: string) => {
     throw new Error("NEXT_REDIRECT:" + path);
   }),
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
+vi.mock("@/lib/auth/server", () => ({ getAppIdentity: mocks.getAppIdentity }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 
 const initialState: AuthActionState = { kind: "idle", message: "" };
@@ -35,6 +37,12 @@ function form(values: Record<string, string>): FormData {
 describe("authentication server actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getAppIdentity.mockResolvedValue({
+      status: "active",
+      user: { id: "test-user", email: "user@example.test" },
+      profile: { id: "test-user", full_name: "", email: "user@example.test", account_status: "active" },
+      memberships: [{ roleCode: "department_admin", institutionId: "institution-1", departmentId: "department-1", permissions: ["department.academic_configuration.manage"] }],
+    });
     mocks.createClient.mockResolvedValue({
       auth: {
         signInWithPassword: mocks.signInWithPassword,
@@ -57,7 +65,7 @@ describe("authentication server actions", () => {
 
   it("signs in with valid credentials and preserves password whitespace", async () => {
     const data = form({ email: " USER@EXAMPLE.TEST ", password: "  correct horse battery staple  " });
-    await expect(signInAction(initialState, data)).rejects.toThrow("NEXT_REDIRECT:/app");
+    await expect(signInAction(initialState, data)).rejects.toThrow("NEXT_REDIRECT:/app/academic");
     expect(mocks.signInWithPassword).toHaveBeenCalledWith({
       email: "user@example.test",
       password: "  correct horse battery staple  ",
@@ -106,6 +114,7 @@ describe("authentication server actions", () => {
   });
 
   it("lets a verified invitee set an initial password and moves them to pending activation", async () => {
+    mocks.getAppIdentity.mockResolvedValueOnce({ status: "pending", user: { id: "test-user", email: "user@example.test" }, profile: null });
     await expect(setInvitePasswordAction(initialState, form({
       password: "initial-invite-password",
       confirmPassword: "initial-invite-password",
