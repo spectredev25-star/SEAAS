@@ -1,0 +1,69 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { AuthPanel } from "@/components/auth/auth-panel";
+
+export default function InviteCallbackPage() {
+  const router = useRouter();
+  const [message, setMessage] = useState("Verifying your invitation…");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function acceptInvite() {
+      // Supabase's default Invite template returns an implicit-flow token in the URL
+      // fragment. Fragments are never sent to the server, so exchange them here.
+      const fragment = new URLSearchParams(window.location.hash.slice(1));
+      const accessToken = fragment.get("access_token");
+      const refreshToken = fragment.get("refresh_token");
+      const tokenType = fragment.get("type");
+      const authError = fragment.get("error");
+
+      // Remove credentials from the visible URL/history before any async work.
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+
+      if (authError || tokenType !== "invite" || !accessToken || !refreshToken) {
+        if (!cancelled) {
+          setMessage("This invitation link is invalid or has expired. Ask your institution for a new invitation.");
+        }
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (error) {
+        if (!cancelled) setMessage("This invitation could not be verified. Ask your institution for a new invitation.");
+        return;
+      }
+
+      const { data, error: userError } = await supabase.auth.getUser();
+      if (userError || !data.user?.email_confirmed_at) {
+        await supabase.auth.signOut({ scope: "local" });
+        if (!cancelled) setMessage("Your invitation could not be verified. Request a new invitation.");
+        return;
+      }
+
+      if (!cancelled) router.replace("/accept-invite");
+    }
+
+    void acceptInvite();
+    return () => { cancelled = true; };
+  }, [router]);
+
+  return (
+    <AuthPanel
+      eyebrow="Secure invitation"
+      title="Verifying your invitation"
+      description={message}
+    >
+      <p className="text-sm text-zinc-500" role="status" aria-live="polite">
+        Keep this page open while SEAAS verifies your one-time invitation link.
+      </p>
+    </AuthPanel>
+  );
+}
