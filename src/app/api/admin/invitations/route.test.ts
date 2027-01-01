@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/server", () => ({ authorizePermission: mocks.authorizePermission }));
 vi.mock("@/lib/auth/permissions", () => ({
   PERMISSIONS: {
