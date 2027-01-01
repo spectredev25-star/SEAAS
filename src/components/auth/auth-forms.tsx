@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import {
   requestPasswordResetAction,
   signInAction,
@@ -84,6 +84,9 @@ export function UpdatePasswordForm() {
 
 export function AcceptInviteForm() {
   const [state, action, pending] = useActionState(setInvitePasswordAction, initialState);
+  useEffect(() => {
+    window.sessionStorage.removeItem("seaas:verified-invitation-session");
+  }, []);
   return (
     <form action={action} className="space-y-5">
       <div>

@@ -6,9 +6,10 @@
 - Email/password sign-in uses a server action and the Supabase SSR server client.
 - Public registration is not implemented. Disable **Allow new users to sign up** in Supabase Authentication settings before deployment.
 - Email confirmation must be enabled. Configure the application origin and callback URLs in Supabase Auth URL settings.
-- Invitation, email-confirmation and recovery links use Supabase token hashes, verified server-side with `auth.verifyOtp()` at `/auth/confirm`. The route accepts only known OTP types and fixed destinations; it never trusts a redirect URL from the email query string.
-- Recovery requests use `resetPasswordForEmail` and return the same response whether an address exists or not. The reset email template must pass its token hash to `/auth/confirm` with `type=recovery`.
-- `/auth/callback` remains available for PKCE code-based redirects and exchanges codes server-side. External redirect targets are rejected.
+New invitations use a token-hash fragment and an explicit confirmation step at `/auth/invite/callback`. The email link loads the SEAAS page without consuming the one-time token; the page calls `auth.verifyOtp({ token_hash, type: 'invite' })` only after the recipient presses **Verify invitation and continue**. The token remains in the URL fragment until that click, so it is not sent in the HTTP request or ordinary server access logs. The page also retains a compatibility path for older default `{{ .ConfirmationURL }}` invitations that return implicit-flow access/refresh tokens; those older links remain susceptible to automated link prefetch.
+- The Invite user email template must be configured from `supabase/templates/invite.html`. It uses `{{ .RedirectTo }}` and `{{ .TokenHash }}`. The invitation issuer sets `redirectTo` to the exact `/auth/invite/callback` URL. Do not restore `{{ .ConfirmationURL }}` for new invitations if protection against link scanners is required.
+- Explicit token-hash recovery templates are handled by `/auth/confirm` using `auth.verifyOtp()`. The route accepts only known OTP types and fixed destinations; it never trusts a redirect URL supplied by the email query string. Recovery requests use `resetPasswordForEmail` and return the same response whether an address exists or not. The Reset Password template must pass `{{ .TokenHash }}` to `/auth/confirm` with `type=recovery`.
+- `/auth/callback` remains available for PKCE code-based redirects and exchanges codes server-side. External redirect targets are rejected. Supabase logs for the previously observed invitation recorded `login_method=implicit`, which is why the older callback remains supported while new invitations move to explicit token-hash verification.
 - Password updates require a verified recovery session.
 - Sign-out uses local scope to terminate the current browser session.
 - `src/proxy.ts` is the Next.js 16 Proxy entry point. It calls `getClaims()` to verify/refresh cookies and propagates cache-control headers. Protected server operations use `getUser()` to validate the current Auth user and detect revoked sessions.
@@ -73,81 +74,38 @@ The `private` schema contains SECURITY DEFINER helpers used by RLS. It must rema
 There is deliberately no public sign-up route and no public privileged invitation endpoint.
 
 1. In Supabase Dashboard → Authentication → Providers, disable new user sign-ups and enable email confirmations.
-2. Set the production Site URL to the application origin. Allow only required redirect URLs, including `https://seaas.vercel.app/auth/callback`, `https://seaas.vercel.app/auth/confirm`, and `https://seaas.vercel.app/auth/invite/callback`; add localhost URLs only in non-production environments. Set the Vercel production environment variable `APP_URL` to `https://seaas.vercel.app` for Production (and Preview only if previews are intentionally used for Auth).
-3. Keep the Supabase **Invite user** email template on its default `{{ .ConfirmationURL }}` link. The application invitation issuer supplies the exact allow-listed redirect `https://seaas.vercel.app/auth/invite/callback?next=%2Faccept-invite`. The callback receives the default invite token fragment in the browser, immediately removes it from the visible URL, establishes the Supabase session, verifies the user, and sends them to `/accept-invite`. This avoids requiring a custom email template or a paid SMTP upgrade. The separate `/auth/confirm` token-hash route remains available for explicitly configured token-hash templates.
+2. Verify the actual Production domain in Vercel → project → Settings → Domains and inspect the active Production deployment. Set `APP_URL` in Vercel's Production environment to that exact HTTPS origin. Set Supabase Authentication → URL Configuration → Site URL to the same origin and add only the exact required callback URLs: `/auth/invite/callback`, `/auth/confirm`, and `/auth/callback`. Add localhost URLs only to non-production environments. Do not use arbitrary Host/Origin values or production wildcards. On 2027-01-01, Supabase Auth logs showed requests originating from `https://seaas-evergreen26.vercel.app`, while older repository configuration hardcoded `https://seaas.vercel.app`. The log hostname is evidence of the origin used by those requests, but the Vercel Domains page must be treated as authoritative before changing production settings.
+3. Configure Supabase Authentication → Email Templates → Invite user with the HTML in `supabase/templates/invite.html`. The exact link format is `{{ .RedirectTo }}#token_hash={{ .TokenHash }}&type=invite`. The invitation issuer sets `redirectTo` to the canonical `/auth/invite/callback` URL. The page does not consume the token on GET; the recipient must explicitly press **Verify invitation and continue**. Keep the existing `/auth/confirm` token-hash route for recovery and other configured OTP templates. Do not use the default `{{ .ConfirmationURL }}` for newly issued invitations if link-scanner resistance is required. Supabase currently restricts editing email templates for Free-plan projects created on or after 2026-06-03 when using the built-in email sender; if the dashboard blocks the change, configure custom SMTP, an Email Send Hook, or an eligible paid plan before deploying this flow. Verify the template is saved before sending a production invitation.
 4. An authorised platform administrator or institution administrator sends an invitation through the protected `POST /api/admin/invitations` endpoint. The request accepts only an email address; caller permissions are checked server-side. Do not expose the Supabase secret key or call the Admin API from a browser.
-5. The user follows the invitation link. The callback verifies the invitation session, then `/accept-invite` lets them set their initial password. The account remains pending until the trusted operator activates the profile and membership.
-6. A trusted database operator reviews the verified Auth user and the institution/department scope. Using the SQL Editor as a privileged operator, the operator:
-   - creates or activates the institution and department records;
-   - sets the user's profile `account_status` to `active'`;
-   - inserts the appropriate `user_memberships` row with `membership_status = 'active'` and the matching seeded role ID.
-7. Verify that the user can sign in and that their membership is visible. Never accept a role code, user ID, institution ID or department ID from the invited user as proof of authority.
+5. The recipient opens the invitation, explicitly verifies it, and sets an initial password at `/accept-invite`. The account remains pending until an authorised operator provisions an active profile and membership.
+6. Use the one-time bootstrap procedure below for the first departmental administrator. Subsequent membership activation remains restricted to trusted operators in the current implementation; there is no administrator-facing activation interface yet.
 
-A trusted operator should perform profile activation and membership creation in one transaction. Replace the UUID placeholders with values obtained from the trusted Auth user and institution records. Use \`NULL\` for platform-wide scope or for the department of an institution administrator.
-
-\`\`\`sql
-begin;
-
-do $provision$
-declare
-  v_user_id uuid := 'REPLACE_WITH_VERIFIED_AUTH_USER_UUID';
-  v_institution_id uuid := 'REPLACE_WITH_INSTITUTION_UUID';
-  v_department_id uuid := 'REPLACE_WITH_DEPARTMENT_UUID';
-  v_role_code text := 'department_admin';
-  v_role_id uuid;
-begin
-  if not exists (
-    select 1 from auth.users
-    where id = v_user_id and email_confirmed_at is not null
-  ) then
-    raise exception 'User does not exist or email is not verified';
-  end if;
-
-  select id into v_role_id from public.roles where code = v_role_code;
-  if v_role_id is null then
-    raise exception 'Unsupported role';
-  end if;
-
-  if v_role_code <> 'platform_admin' and not exists (
-    select 1 from public.institutions
-    where id = v_institution_id and status = 'active'
-  ) then
-    raise exception 'Institution is missing or inactive';
-  end if;
-
-  if v_department_id is not null and not exists (
-    select 1 from public.departments
-    where id = v_department_id
-      and institution_id = v_institution_id
-      and status = 'active'
-  ) then
-    raise exception 'Department is missing, inactive, or belongs to another institution';
-  end if;
-
-  update public.profiles
-  set account_status = 'active'
-  where id = v_user_id and account_status in ('pending', 'active');
-
-  if not found then
-    raise exception 'Profile is missing or cannot be activated';
-  end if;
-
-  insert into public.user_memberships (
-    user_id, institution_id, department_id, role_id, membership_status
-  ) values (
-    v_user_id, v_institution_id, v_department_id, v_role_id, 'active'
-  );
-end;
-$provision$;
-
-commit;
-\`\`\`
-
-The membership-scope trigger and unique index reject invalid scope and duplicate active assignments. If any check or insert fails, the transaction must be rolled back; do not split profile activation and membership insertion into separate commits.
-
-Role and membership tables have no authenticated write policy or grant. Do not add browser-side provisioning. A future administrative provisioning interface must use a server-only Admin API client or narrowly scoped database procedure, verify the acting administrator's own permission and scope, validate every target, and execute changes transactionally.
+Role and membership tables have no authenticated write policy or grant. Do not add browser-side provisioning. Any future administrator activation interface must use a server-only privileged operation, verify the acting administrator's own permission and institutional scope, validate every target, and execute profile/membership changes transactionally.
 
 No real administrator, institution or department has been seeded by this build.
+
+## First-administrator bootstrap
+
+The first pilot administrator must be a **department administrator**. There is no public bootstrap endpoint and no browser role assignment. The one-time operator script is `supabase/operator/first_department_admin.sql`.
+
+Before execution, a trusted operator must:
+
+1. Verify the intended Auth user exists and has a confirmed email. Obtain that user's UUID from Supabase Dashboard → Authentication → Users; do not accept a UUID from the invitee.
+2. Create and activate the correct institution and department records using the actual names and details supplied by the institution. This project has no institution or department seeded by this correction build.
+3. Obtain the institution and department UUIDs from the trusted database.
+4. Connect with the trusted PostgreSQL `postgres` database role and run the script using psql variables (which are safely SQL-quoted by psql):
+
+   ```bash
+   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -v target_user_id="<verified-auth-user-uuid>" -v institution_id="<active-institution-uuid>" -v department_id="<active-department-uuid>" -f supabase/operator/first_department_admin.sql
+   ```
+
+The script serializes concurrent attempts with a transaction-scoped advisory lock, verifies the Auth user's confirmed email, requires a pending profile, validates active institution/department ownership, assigns only the seeded `department_admin` role, activates the profile and inserts the membership in one transaction. It rejects execution if an active administrator already exists or a prior bootstrap audit entry is present. It records the operation in the existing non-exposed `private.academic_audit_log` and rolls back all changes on any failure. It is deliberately not idempotent: repeat execution is rejected.
+
+Never put the database connection string in Git, Vercel, or a browser environment variable. Do not run this script until the institution and department have been independently verified. It does not create either record and does not infer their names.
+
+## Membership activation states
+
+Auth invitation delivery, invitation acceptance, email confirmation, password establishment, profile activation and active membership are separate states. A verified account without an active profile and membership remains pending. The existing invitation endpoint sends invitations only; it does not grant roles. The first administrator is provisioned through the operator script above. Subsequent role/scope changes remain restricted to trusted operators in the current implementation; an administrator-facing membership activation interface is not yet implemented and must not be represented as available.
 
 ## Environment variables
 
@@ -158,9 +116,13 @@ No real administrator, institution or department has been seeded by this build.
 
 The invitation issuer uses the Admin API only after checking the caller's active SEAAS permission. It does not create memberships, activate profiles, or accept role/scope values from the request.
 
+## Supabase password security
+
+The connected project's Security Advisor reports `auth_leaked_password_protection` as disabled. An operator must open Supabase Dashboard → Authentication → Settings → Password Security and enable **Leaked Password Protection**. Re-run Security Advisor and confirm the warning clears. Supabase documents this feature as available on Pro plan and above; the connected-project tool does not expose the subscription tier, so an operator must confirm eligibility. If the project is not eligible, upgrade the plan before enabling the control. Keep the application's 12-character minimum password validation and configure Supabase's server-side minimum/password-strength policy to match or exceed it.
+
 ## Email delivery and operational settings
 
-Configure a production SMTP provider, email templates, Auth rate limits and CAPTCHA/abuse controls in Supabase before real deployment. Verify that invite and recovery links reach the callback route. Supabase's default email sender is not intended as a production transactional mail service.
+Configure a production SMTP provider, email templates, Auth rate limits and CAPTCHA/abuse controls in Supabase before real deployment. The observed invitation log used `noreply@mail.app.supabase.io`, indicating the built-in sender at that time. Supabase documentation states that Free-plan projects created on or after 2026-06-03 cannot edit email templates while using the built-in sender; use custom SMTP, an Email Send Hook, or an eligible paid plan to apply `supabase/templates/invite.html`. Verify that invite and recovery links reach the intended callback routes.
 
 ## Database isolation test
 

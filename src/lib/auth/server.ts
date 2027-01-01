@@ -6,6 +6,7 @@ import type { Tables } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 import {
   canAccessPermission,
+  PERMISSIONS,
   type MembershipGrant,
   type PermissionCode,
   type PermissionScope,
@@ -103,6 +104,17 @@ export async function requireAppIdentity(): Promise<ActiveAppIdentity> {
   if (identity.status === "unauthenticated" || identity.status === "unverified") redirect("/login");
   if (identity.status === "pending") redirect("/pending");
   if (identity.status === "unavailable") redirect("/auth/unavailable");
+  return identity;
+}
+
+/** Academic administration is limited to institution and department administrators. */
+export async function requireAcademicWorkspaceIdentity(): Promise<ActiveAppIdentity> {
+  const identity = await requireAppIdentity();
+  const allowed = identity.memberships.some((membership) =>
+    (membership.roleCode === "institution_admin" && membership.permissions.includes(PERMISSIONS.institutionDepartmentsManage)) ||
+    (membership.roleCode === "department_admin" && membership.permissions.includes(PERMISSIONS.departmentAcademicConfigurationManage))
+  );
+  if (!allowed) redirect("/unauthorized");
   return identity;
 }
 

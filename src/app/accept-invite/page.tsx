@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function AcceptInvitePage() {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) redirect("/login");
+  if (error || !data.user) redirect("/auth/error?reason=verification");
   if (!data.user.email_confirmed_at) redirect("/auth/error?reason=verification");
 
   return (

@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
   const secretKey = process.env.SUPABASE_SECRET_KEY;
   if (!supabaseUrl || !secretKey) return jsonError("Invitation service is not configured.", 503);
 
-  const redirectTo = new URL("/auth/invite/callback?next=%2Faccept-invite", appOrigin).toString();
+  const redirectTo = new URL("/auth/invite/callback", appOrigin).toString();
   const admin = createSupabaseAdminClient(supabaseUrl, secretKey, {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
   });
