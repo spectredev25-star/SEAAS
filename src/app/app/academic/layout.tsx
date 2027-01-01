@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { requireAppIdentity } from "@/lib/auth/server";
+import { requireAcademicWorkspaceIdentity } from "@/lib/auth/server";
 
 const links = [
   ["Overview", "/app/academic"],
@@ -14,7 +14,7 @@ const links = [
 ] as const;
 
 export default async function AcademicLayout({ children }: Readonly<{ children: ReactNode }>) {
-  await requireAppIdentity();
+  await requireAcademicWorkspaceIdentity();
   return (
     <div className="min-h-screen">
       <div className="border-b border-white/10 bg-zinc-950/80 px-4 py-3 sm:px-8">
