@@ -4,13 +4,14 @@ import { redirect } from "next/navigation";
 import { AuthPanel } from "@/components/auth/auth-panel";
 import { signOutAction } from "@/lib/auth/actions";
 import { getAppIdentity } from "@/lib/auth/server";
+import { resolveWorkspaceDestination } from "@/lib/auth/destination";
 
 export const metadata: Metadata = { title: "Account pending activation" };
 
 export default async function PendingPage() {
   const identity = await getAppIdentity();
   if (identity.status === "unauthenticated" || identity.status === "unverified") redirect("/login");
-  if (identity.status === "active") redirect("/app");
+  if (identity.status === "active") redirect(resolveWorkspaceDestination(identity));
   if (identity.status === "unavailable") redirect("/auth/unavailable");
 
   return (
