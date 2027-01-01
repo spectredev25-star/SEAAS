@@ -38,7 +38,7 @@ describe("POST /api/admin/invitations", () => {
     vi.clearAllMocks();
     process.env.APP_URL = "https://seaas.vercel.app";
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://project.supabase.co";
-    process.env.SUPABASE_SECRET_KEY = "sb_secret_test_only";
+    process.env.SUPABASE_SECRET_KEY = "unit-test-placeholder";
     mocks.authorizePermission
       .mockResolvedValueOnce({ ok: false, reason: "forbidden" })
       .mockResolvedValueOnce({ ok: true, identity: { status: "active" } });
