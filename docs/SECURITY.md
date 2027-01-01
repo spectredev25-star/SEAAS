@@ -3,7 +3,7 @@
 ## Implemented safeguards
 
 - Supabase Auth email/password only; no public sign-up UI.
-- Invitation acceptance currently uses the Supabase default implicit-flow fragment at `/auth/invite/callback`; the browser removes tokens from the URL before establishing a cookie-backed session and verifies identity with `getUser()`. Explicit token-hash templates use the fixed-destination `/auth/confirm` handler; PKCE exchange remains isolated to `/auth/callback`.
+- New invitation links use a `TokenHash` in the URL fragment and require an explicit recipient button press before `verifyOtp()` runs. GET requests and email link scanners do not consume the token. A compatibility path remains for older default implicit-flow links; PKCE exchange remains isolated to `/auth/callback`.
 - Cookie sessions managed by `@supabase/ssr`; Next.js 16 Proxy refreshes via `getClaims()`.
 - Protected server operations validate identity with `getUser()`, confirmed email, active profile and active membership.
 - Generic sign-in and recovery responses reduce account enumeration.
@@ -57,7 +57,7 @@ Supabase's initial project contained a `public.rls_auto_enable()` SECURITY DEFIN
 ## Required before production
 
 - Verify Supabase Auth has public sign-ups disabled and email confirmation enabled.
-- Configure production SMTP, email templates, URL allow-list, rate limits and CAPTCHA/abuse controls.
+- Configure production SMTP (or another supported email delivery path), the explicit invitation template in `supabase/templates/invite.html`, recovery templates, URL allow-list, rate limits and CAPTCHA/abuse controls.
 - Configure HTTPS/HSTS at the deployment edge.
 - Add secret scanning and dependency update automation.
 - Review and pin third-party GitHub Actions to immutable SHAs.
