@@ -31,6 +31,10 @@ export default function InviteCallbackPage() {
       // New token-hash links are deliberately not verified on page load.
       // Email link scanners may GET this page, but only the recipient's explicit
       // button press below calls verifyOtp().
+      if (authError) {
+        if (!cancelled) setMessage("This invitation link is invalid or has expired. Request a fresh invitation or recover the existing account.");
+        return;
+      }
       if (hash && tokenType === "invite") {
         if (!cancelled) {
           setTokenHash(hash);
@@ -98,24 +102,30 @@ export default function InviteCallbackPage() {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
     const supabase = createClient();
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "invite" });
-    setTokenHash(null);
-    if (error) {
-      setMessage("This invitation is invalid, expired, or already used. Request a fresh invitation or recover the existing account.");
-      setVerifying(false);
-      return;
-    }
+    try {
+      const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "invite" });
+      if (error) {
+        setTokenHash(null);
+        setMessage("This invitation is invalid, expired, or already used. Request a fresh invitation or recover the existing account.");
+        return;
+      }
 
-    const { data, error: userError } = await supabase.auth.getUser();
-    if (userError || !data.user?.email_confirmed_at) {
-      await supabase.auth.signOut({ scope: "local" });
-      setMessage("The invitation could not be verified. Request a fresh invitation.");
-      setVerifying(false);
-      return;
-    }
+      const { data, error: userError } = await supabase.auth.getUser();
+      if (userError || !data.user?.email_confirmed_at) {
+        await supabase.auth.signOut({ scope: "local" });
+        setTokenHash(null);
+        setMessage("The invitation could not be verified. Request a fresh invitation.");
+        return;
+      }
 
-    try { window.sessionStorage.setItem(REFRESH_MARKER, "1"); } catch { /* Session navigation still proceeds. */ }
-    router.replace("/accept-invite");
+      setTokenHash(null);
+      try { window.sessionStorage.setItem(REFRESH_MARKER, "1"); } catch { /* Session navigation still proceeds. */ }
+      router.replace("/accept-invite");
+    } catch {
+      setMessage("SEAAS could not contact the verification service. Reopen the original invitation link and try again.");
+    } finally {
+      setVerifying(false);
+    }
   }
 
   return (
