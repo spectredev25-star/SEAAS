@@ -3,6 +3,8 @@
 import { redirect } from "next/navigation";
 import { getCanonicalAppOrigin } from "@/lib/auth/origin";
 import { createClient } from "@/lib/supabase/server";
+import { getAppIdentity } from "@/lib/auth/server";
+import { resolveWorkspaceDestination } from "@/lib/auth/destination";
 
 export type AuthActionState = { kind: "idle" | "error" | "success"; message: string };
 function readString(formData: FormData, key: string): string {
@@ -29,7 +31,8 @@ export async function signInAction(
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { kind: "error", message: "Unable to sign in with those details." };
-  redirect("/app");
+  const identity = await getAppIdentity();
+  redirect(resolveWorkspaceDestination(identity));
 }
 
 export async function requestPasswordResetAction(
@@ -70,7 +73,8 @@ export async function updatePasswordAction(
   }
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { kind: "error", message: "The password could not be updated. Request a new recovery link." };
-  redirect("/app");
+  const identity = await getAppIdentity();
+  redirect(resolveWorkspaceDestination(identity));
 }
 
 export async function setInvitePasswordAction(
@@ -92,7 +96,8 @@ export async function setInvitePasswordAction(
 
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { kind: "error", message: "The password could not be set. Ask your institution for a new invitation." };
-  redirect("/pending");
+  const identity = await getAppIdentity();
+  redirect(resolveWorkspaceDestination(identity));
 }
 
 export async function signOutAction(): Promise<never> {
