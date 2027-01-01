@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { signOutAction } from "@/lib/auth/actions";
 import { requireAppIdentity } from "@/lib/auth/server";
-import { canAccessPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import Link from "next/link";
+import { canAccessPermission, PERMISSIONS } from "@/lib/auth/permissions";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -10,6 +10,9 @@ export default async function AccountPage() {
   const identity = await requireAppIdentity();
   const canInvite = canAccessPermission(identity.memberships, PERMISSIONS.platformInstitutionAdminsManage)
     || canAccessPermission(identity.memberships, PERMISSIONS.institutionDepartmentAdminsManage);
+  const canOpenAcademicWorkspace = identity.memberships.some((membership) =>
+    membership.roleCode === "institution_admin" || membership.roleCode === "department_admin"
+  );
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col px-5 py-12 sm:px-8">
       <header className="flex flex-wrap items-start justify-between gap-5 border-b border-white/10 pb-8">
@@ -19,6 +22,7 @@ export default async function AccountPage() {
           <p className="mt-2 text-sm text-zinc-400">Your session and active membership have been verified.</p>
         </div>
         <div className="flex items-center gap-3">
+          {canOpenAcademicWorkspace ? <Link href="/app/academic" className="rounded-lg border border-orange-500/30 px-4 py-2 text-sm font-semibold text-orange-300 hover:bg-orange-500/10">Open academic workspace</Link> : null}
           {canInvite ? <Link href="/app/invitations" className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-orange-400">Invite user</Link> : null}
         <form action={signOutAction}>
           <button type="submit" className="rounded-lg border border-white/10 px-4 py-2 text-sm text-zinc-300 hover:bg-white/5">Sign out</button>
@@ -43,7 +47,7 @@ export default async function AccountPage() {
           ))}
         </ul>
       </section>
-      <p className="mt-8 text-xs leading-5 text-zinc-600">This page confirms authentication and access context only. Role dashboards and academic workflows are outside Build 02.</p>
+      <p className="mt-8 text-xs leading-5 text-zinc-600">This page confirms your authentication and active membership. Open the academic workspace to manage resources permitted by your role.</p>
     </main>
   );
 }
