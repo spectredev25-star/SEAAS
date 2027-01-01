@@ -6,6 +6,7 @@ import type { Tables } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 import {
   canAccessPermission,
+  PERMISSIONS,
   type MembershipGrant,
   type PermissionCode,
   type PermissionScope,
@@ -110,7 +111,8 @@ export async function requireAppIdentity(): Promise<ActiveAppIdentity> {
 export async function requireAcademicWorkspaceIdentity(): Promise<ActiveAppIdentity> {
   const identity = await requireAppIdentity();
   const allowed = identity.memberships.some((membership) =>
-    membership.roleCode === "institution_admin" || membership.roleCode === "department_admin"
+    (membership.roleCode === "institution_admin" && membership.permissions.includes(PERMISSIONS.institutionDepartmentsManage)) ||
+    (membership.roleCode === "department_admin" && membership.permissions.includes(PERMISSIONS.departmentAcademicConfigurationManage))
   );
   if (!allowed) redirect("/unauthorized");
   return identity;
