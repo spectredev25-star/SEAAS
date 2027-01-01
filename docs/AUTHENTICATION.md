@@ -74,9 +74,9 @@ There is deliberately no public sign-up route and no public privileged invitatio
 
 1. In Supabase Dashboard → Authentication → Providers, disable new user sign-ups and enable email confirmations.
 2. Set the production Site URL to the application origin. Allow only required redirect URLs, including `https://seaas.vercel.app/auth/callback` and `https://seaas.vercel.app/auth/confirm`; add localhost URLs only in non-production environments. Set the Vercel production environment variable `APP_URL` to `https://seaas.vercel.app` for Production (and Preview only if previews are intentionally used for Auth).
-3. Configure the Auth email templates for server-side token-hash verification. For the **Invite user** template, link to `https://seaas.vercel.app/auth/confirm?token_hash={{ .TokenHash }}&type=invite` (or `{{ .SiteURL }}` only after confirming the Supabase Site URL is exactly `https://seaas.vercel.app`). For **Confirm signup**, use `https://seaas.vercel.app/auth/confirm?token_hash={{ .TokenHash }}&type=email` (or `{{ .SiteURL }}` only after confirming the Supabase Site URL). For **Reset password**, use `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery`; the application supplies the allow-listed `/auth/confirm?next=%2Freset-password` redirect.
-4. An authorised operator invites the person from Supabase Dashboard → Authentication → Users → Invite user. Do not send invitations from an unprotected API.
-5. The user follows the invitation link. The `/auth/confirm` handler verifies the one-time token and creates a server-side session, then `/accept-invite` lets them set their initial password. The account remains pending until the trusted operator activates the profile and membership.
+3. Keep the Supabase **Invite user** email template on its default `{{ .ConfirmationURL }}` link. The application invitation issuer supplies the exact allow-listed redirect `https://seaas.vercel.app/auth/invite/callback?next=%2Faccept-invite`. The callback receives the default invite token fragment in the browser, immediately removes it from the visible URL, establishes the Supabase session, verifies the user, and sends them to `/accept-invite`. This avoids requiring a custom email template or a paid SMTP upgrade. The separate `/auth/confirm` token-hash route remains available for explicitly configured token-hash templates.
+4. An authorised platform administrator or institution administrator sends an invitation through the protected `POST /api/admin/invitations` endpoint. The request accepts only an email address; caller permissions are checked server-side. Do not expose the Supabase secret key or call the Admin API from a browser.
+5. The user follows the invitation link. The callback verifies the invitation session, then `/accept-invite` lets them set their initial password. The account remains pending until the trusted operator activates the profile and membership.
 6. A trusted database operator reviews the verified Auth user and the institution/department scope. Using the SQL Editor as a privileged operator, the operator:
    - creates or activates the institution and department records;
    - sets the user's profile `account_status` to `active'`;
@@ -153,9 +153,10 @@ No real administrator, institution or department has been seeded by this build.
 
 - `NEXT_PUBLIC_SUPABASE_URL`: Supabase project URL.
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: publishable key; safe to expose.
-- `APP_URL`: canonical server-side application origin used to construct recovery callback URLs. Use HTTPS in production.
+- `APP_URL`: canonical server-side application origin used to construct authentication callback URLs. Use HTTPS in production.
+- `SUPABASE_SECRET_KEY`: Supabase secret key (`sb_secret_...`) used only by the protected invitation Route Handler. It must exist only in the server environment and must never use a `NEXT_PUBLIC_*` prefix.
 
-No service-role or secret key is required by Build 02. Never expose one through a `NEXT_PUBLIC_*` variable.
+The invitation issuer uses the Admin API only after checking the caller's active SEAAS permission. It does not create memberships, activate profiles, or accept role/scope values from the request.
 
 ## Email delivery and operational settings
 
@@ -170,6 +171,6 @@ The same test was previously run against the connected SEAAS Supabase project in
 ## Known limitations
 
 - Supabase project-level Auth settings (disable signups, email confirmation, SMTP, Site URL and redirect allow-list) are dashboard/Management API settings and must be explicitly verified by an operator; repository migrations cannot prove them.
-- No administrative invitation UI or Admin API client is included. Trusted Dashboard + SQL Editor provisioning is the bootstrap procedure.
+- The protected invitation endpoint issues email invitations but deliberately does not assign roles, memberships, or institution scope. A trusted operator must still activate the profile and membership after the recipient sets a password.
 - Course-specific coordinator/lecturer assignments are not enforceable until course and assignment tables exist. No course endpoints are present in this build.
 - Students are reserved in the role catalogue only. There is no student portal or academic-record access.
