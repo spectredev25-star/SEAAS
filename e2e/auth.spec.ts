@@ -30,3 +30,30 @@ test("password recovery request page is available", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send recovery instructions" })).toBeVisible();
 });
+
+test("invitation tokens are not consumed until the recipient explicitly verifies", async ({ page }) => {
+  let verificationRequests = 0;
+  await page.route("**/auth/v1/verify", async (route) => {
+    verificationRequests += 1;
+    await route.fulfill({
+      status: 400,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "otp_expired", msg: "Email link is invalid or has expired" }),
+    });
+  });
+
+  await page.goto("/auth/invite/callback#token_hash=test-one-time-token&type=invite");
+  const verifyButton = page.getByRole("button", { name: "Verify invitation and continue" });
+  await expect(verifyButton).toBeVisible();
+  expect(verificationRequests).toBe(0);
+
+  // Refreshing the landing page must preserve the unconsumed fragment token.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Verify invitation and continue" })).toBeVisible();
+  expect(verificationRequests).toBe(0);
+
+  await page.getByRole("button", { name: "Verify invitation and continue" }).click();
+  await expect(page.getByText(/invalid, expired, or already used/i)).toBeVisible();
+  await expect(page.getByRole("link", { name: /recover your password/i })).toBeVisible();
+  expect(verificationRequests).toBe(1);
+});
