@@ -3,13 +3,13 @@ import { redirect } from "next/navigation";
 import { AuthPanel } from "@/components/auth/auth-panel";
 import { LoginForm } from "@/components/auth/auth-forms";
 import { getAppIdentity } from "@/lib/auth/server";
+import { resolveWorkspaceDestination } from "@/lib/auth/destination";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage() {
   const identity = await getAppIdentity();
-  if (identity.status === "active") redirect("/app");
-  if (identity.status === "pending") redirect("/pending");
+  if (identity.status !== "unauthenticated") redirect(resolveWorkspaceDestination(identity));
 
   return (
     <AuthPanel
